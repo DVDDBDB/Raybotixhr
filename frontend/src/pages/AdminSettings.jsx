@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Card } from '@/components/ui/card';
+import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { Save, PlusCircle, Trash2, ListChecks } from 'lucide-react';
@@ -145,20 +146,73 @@ export default function AdminSettingsPage() {
           </TabsContent>
 
           <TabsContent value="smtp" className="mt-4">
-            <Card className="p-5 space-y-2 max-w-2xl">
-              <p className="font-display font-semibold">Email delivery (SMTP)</p>
-              <p className="text-sm text-muted-foreground">To actually deliver emails, configure SMTP credentials as backend environment variables:</p>
-              <pre className="text-xs bg-muted p-3 rounded-lg font-mono overflow-x-auto">SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=you@company.com
-SMTP_PASS=app-password
-SMTP_FROM=you@company.com
-SMTP_TLS=true</pre>
-              <p className="text-xs text-muted-foreground">Until SMTP is configured, emails are captured as drafts with full recipient logs and are visible in the timeline & analytics.</p>
-            </Card>
+            <SMTPConfigCard />
           </TabsContent>
         </Tabs>
       </div>
     </>
+  );
+}
+
+function SMTPConfigCard() {
+  const [f, setF] = useState({ enabled: false, host: '', port: 587, user: '', password: '', from_addr: '', use_tls: true });
+  const [passSet, setPassSet] = useState(false);
+  const [testTo, setTestTo] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  useEffect(() => {
+    api.get('/admin/smtp').then((r) => {
+      setF({ enabled: r.data.enabled || false, host: r.data.host || '', port: r.data.port || 587, user: r.data.user || '', password: '', from_addr: r.data.from_addr || '', use_tls: r.data.use_tls !== false });
+      setPassSet(!!r.data.password_set);
+    });
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try { await api.post('/admin/smtp', f); toast.success('SMTP saved'); }
+    catch (e) { toast.error('Save failed'); }
+    finally { setSaving(false); }
+  };
+  const testIt = async () => {
+    if (!testTo) return toast.error('Enter a recipient to test');
+    setTesting(true);
+    try {
+      const r = await api.post('/admin/smtp/test', { to: testTo });
+      if (r.data.status === 'sent') toast.success('Test email sent!');
+      else toast.error(r.data.reason || r.data.status);
+    } catch (e) { toast.error('Test failed'); }
+    finally { setTesting(false); }
+  };
+
+  return (
+    <Card className="p-5 max-w-3xl space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="font-display font-semibold">Email delivery (SMTP)</p>
+          <p className="text-sm text-muted-foreground">Configure your Gmail/Outlook/SES SMTP to actually deliver emails. No restart needed.</p>
+        </div>
+        <label className="flex items-center gap-2"><Switch checked={f.enabled} onCheckedChange={(v) => setF({ ...f, enabled: v })} data-testid="smtp-enabled" /><span className="text-sm">Enabled</span></label>
+      </div>
+      <div className="grid md:grid-cols-2 gap-3">
+        <div className="space-y-1"><Label>SMTP host</Label><Input value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} placeholder="smtp.gmail.com" data-testid="smtp-host" /></div>
+        <div className="space-y-1"><Label>Port</Label><Input type="number" value={f.port} onChange={(e) => setF({ ...f, port: +e.target.value })} data-testid="smtp-port" /></div>
+        <div className="space-y-1"><Label>Username / email</Label><Input value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })} placeholder="you@company.com" data-testid="smtp-user" /></div>
+        <div className="space-y-1"><Label>Password / App password</Label><Input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} placeholder={passSet ? 'Leave blank to keep existing' : 'App password'} data-testid="smtp-password" /></div>
+        <div className="space-y-1"><Label>From address</Label><Input value={f.from_addr} onChange={(e) => setF({ ...f, from_addr: e.target.value })} placeholder="Defaults to username" data-testid="smtp-from" /></div>
+        <div className="space-y-1 flex items-end"><label className="flex items-center gap-2"><Switch checked={f.use_tls} onCheckedChange={(v) => setF({ ...f, use_tls: v })} data-testid="smtp-tls" /><span className="text-sm">Use STARTTLS</span></label></div>
+      </div>
+      <div className="flex items-center justify-end gap-2 pt-2 border-t">
+        <div className="flex items-center gap-2 mr-auto">
+          <Input placeholder="Send test to email…" value={testTo} onChange={(e) => setTestTo(e.target.value)} className="h-9 w-64" data-testid="smtp-test-to" />
+          <Button size="sm" variant="outline" onClick={testIt} disabled={testing || !f.enabled} data-testid="smtp-test-btn">{testing ? 'Testing…' : 'Send test'}</Button>
+        </div>
+        <Button onClick={save} disabled={saving} data-testid="smtp-save"><Save className="h-4 w-4 mr-2" />{saving ? 'Saving…' : 'Save'}</Button>
+      </div>
+      <div className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
+        <p className="font-medium text-foreground mb-1">Gmail hints</p>
+        <p>Use <span className="font-mono">smtp.gmail.com</span> on port <span className="font-mono">587</span> with an <a className="text-primary underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">App Password</a> (not your normal password). Enable 2FA first.</p>
+      </div>
+    </Card>
   );
 }

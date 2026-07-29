@@ -12,19 +12,37 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { PlusCircle, LayoutGrid, ListChecks, Users, Trash2 } from 'lucide-react';
+import { PlusCircle, LayoutGrid, ListChecks, Users, Trash2, Sparkles, Star, Paperclip } from 'lucide-react';
 import { STAGES, STAGE_LABELS, PRIORITY_LABELS, NEXT_ACTIONS, fmtDate } from '@/lib/format';
 import AIEmailPanel from '@/components/AIEmailPanel';
+import FileUploader from '@/components/FileUploader';
 
 function NewCandidateDialog({ companyId, onCreated }) {
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '' });
+  const [f, setF] = useState({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '', job_position_id: '', expected_ctc: '', experience_years: '' });
+  const [openJobs, setOpenJobs] = useState([]);
+
+  useEffect(() => {
+    if (open) {
+      api.get(`/jobs?company_id=${companyId}&status=approved`).then((r) => setOpenJobs(r.data));
+    }
+  }, [open, companyId]);
+
+  const pickJob = (jid) => {
+    const j = openJobs.find((x) => x.id === jid);
+    setF({ ...f, job_position_id: jid, role_applied: j?.title || f.role_applied });
+  };
 
   const submit = async () => {
     if (!f.name || !f.email || !f.role_applied) return toast.error('Name, email and role are required');
     try {
-      await api.post('/candidates', { ...f, company_id: companyId });
-      toast.success('Candidate added'); setOpen(false); setF({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '' });
+      const payload = { ...f, company_id: companyId };
+      if (!payload.job_position_id) delete payload.job_position_id;
+      if (!payload.expected_ctc) delete payload.expected_ctc; else payload.expected_ctc = +payload.expected_ctc;
+      if (!payload.experience_years) delete payload.experience_years; else payload.experience_years = +payload.experience_years;
+      if (!payload.next_followup_date) delete payload.next_followup_date;
+      await api.post('/candidates', payload);
+      toast.success('Candidate added'); setOpen(false); setF({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '', job_position_id: '', expected_ctc: '', experience_years: '' });
       onCreated && onCreated();
     } catch (e) { toast.error(e?.response?.data?.detail || 'Failed'); }
   };
@@ -38,6 +56,19 @@ function NewCandidateDialog({ companyId, onCreated }) {
           <div className="space-y-1.5"><Label>Email *</Label><Input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} data-testid="candidate-email-input" /></div>
           <div className="space-y-1.5"><Label>Phone</Label><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
           <div className="space-y-1.5"><Label>Role applied *</Label><Input value={f.role_applied} onChange={(e) => setF({ ...f, role_applied: e.target.value })} data-testid="candidate-role-input" /></div>
+          <div className="space-y-1.5 md:col-span-2">
+            <Label>Applying for job requirement (optional)</Label>
+            <Select value={f.job_position_id || 'none'} onValueChange={(v) => pickJob(v === 'none' ? '' : v)}>
+              <SelectTrigger data-testid="candidate-job-select"><SelectValue placeholder="Pick an open job requirement" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">None (open application)</SelectItem>
+                {openJobs.map((j) => <SelectItem key={j.id} value={j.id}>{j.title} · {j.positions_filled || 0}/{j.positions_count} filled</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">Only APPROVED and OPEN job requirements show here. Manage under Job Requirements tab.</p>
+          </div>
+          <div className="space-y-1.5"><Label>Expected CTC (₹)</Label><Input type="number" value={f.expected_ctc} onChange={(e) => setF({ ...f, expected_ctc: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label>Experience (yrs)</Label><Input type="number" value={f.experience_years} onChange={(e) => setF({ ...f, experience_years: e.target.value })} /></div>
           <div className="space-y-1.5"><Label>Source</Label><Input value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} placeholder="LinkedIn, Naukri…" /></div>
           <div className="space-y-1.5"><Label>Stage</Label><Select value={f.stage} onValueChange={(v) => setF({ ...f, stage: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1.5"><Label>Priority</Label><Select value={f.priority} onValueChange={(v) => setF({ ...f, priority: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.keys(PRIORITY_LABELS).map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABELS[p]}</SelectItem>)}</SelectContent></Select></div>
@@ -54,11 +85,14 @@ function NewCandidateDialog({ companyId, onCreated }) {
 function CandidateDrawer({ id, companyId, open, onOpenChange, onChanged }) {
   const [candidate, setCandidate] = useState(null);
   const [templates, setTemplates] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [rating, setRating] = useState(false);
 
   useEffect(() => {
     if (!id || !open) return;
     api.get(`/candidates/${id}`).then((r) => setCandidate(r.data));
     api.get(`/templates?company_id=${companyId}&category=recruitment`).then((r) => setTemplates(r.data));
+    api.get(`/files?entity_type=candidate&entity_id=${id}`).then((r) => setFiles(r.data));
   }, [id, open]);
 
   const patch = async (fields) => {
@@ -69,6 +103,18 @@ function CandidateDrawer({ id, companyId, open, onOpenChange, onChanged }) {
   const addTimelineEvent = async (kind, title) => {
     try { await api.post(`/candidates/${id}/timeline`, { kind, title }); const r = await api.get(`/candidates/${id}`); setCandidate(r.data); toast.success('Logged'); }
     catch (e) { toast.error('Failed'); }
+  };
+
+  const rateNow = async () => {
+    if (!candidate?.job_position_id) return toast.error('Link this candidate to a job requirement first.');
+    setRating(true);
+    try {
+      const r = await api.post('/ai/rate-candidate', { candidate_id: id, job_id: candidate.job_position_id });
+      await patch({});
+      const cur = await api.get(`/candidates/${id}`); setCandidate(cur.data);
+      toast.success(`Rated: ${r.data.combined_score}/100`);
+    } catch (e) { toast.error(e?.response?.data?.detail || 'Rating failed'); }
+    finally { setRating(false); }
   };
 
   if (!candidate) return null;
@@ -120,6 +166,30 @@ function CandidateDrawer({ id, companyId, open, onOpenChange, onChanged }) {
                 <Button variant="outline" size="sm" onClick={() => addTimelineEvent('interview', 'Interview conducted')} data-testid="log-interview-button">Log interview</Button>
                 <Button variant="outline" size="sm" onClick={() => addTimelineEvent('note', prompt('Note:') || 'Note')} data-testid="log-note-button">Add note</Button>
               </div>
+            </div>
+
+            <div className="rounded-xl border bg-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-display font-semibold flex items-center gap-2"><Paperclip className="h-4 w-4 text-primary" /> Resume & documents</h4>
+                {candidate.ai_rating && <div className="flex items-center gap-1 text-sm"><Star className="h-4 w-4 text-primary" /><span className="tabular-nums font-medium">{candidate.ai_rating}/100</span></div>}
+              </div>
+              <FileUploader entityType="candidate" entityId={candidate.id} label="resume" files={files} onUploaded={(f) => setFiles([f, ...files])} onDeleted={(fid) => setFiles(files.filter((x) => x.id !== fid))} buttonText="Upload resume/PDF" />
+              {candidate.job_position_id && (
+                <div className="pt-2 border-t space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-muted-foreground">Linked to a job requirement — rate this candidate:</p>
+                    <Button size="sm" variant="outline" onClick={rateNow} disabled={rating} data-testid="rate-candidate-btn">{rating ? 'Rating…' : <><Sparkles className="h-3.5 w-3.5 mr-1" />AI rate fit</>}</Button>
+                  </div>
+                  {candidate.rating_detail && (
+                    <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+                      <p><span className="font-semibold">Combined:</span> {candidate.rating_detail.combined_score}/100 · AI: {candidate.rating_detail.ai_score} · Keyword: {candidate.rating_detail.keyword_score}%</p>
+                      <p><span className="font-semibold">Why:</span> {candidate.rating_detail.ai_reasoning}</p>
+                      {candidate.rating_detail.strengths?.length > 0 && <p><span className="font-semibold">Strengths:</span> {candidate.rating_detail.strengths.join('; ')}</p>}
+                      {candidate.rating_detail.gaps?.length > 0 && <p><span className="font-semibold">Gaps:</span> {candidate.rating_detail.gaps.join('; ')}</p>}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <div className="rounded-xl border bg-card p-4">
               <h4 className="font-display font-semibold mb-3">Timeline</h4>

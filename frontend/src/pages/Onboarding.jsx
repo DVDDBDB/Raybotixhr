@@ -11,9 +11,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Card } from '@/components/ui/card';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { PlusCircle, ClipboardList, ExternalLink, Check, Clock, Trash2, FileText } from 'lucide-react';
+import { PlusCircle, ClipboardList, ExternalLink, Check, Clock, Trash2, FileText, Paperclip } from 'lucide-react';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import AIEmailPanel from '@/components/AIEmailPanel';
+import FileUploader from '@/components/FileUploader';
 
 function NewOnboardingDialog({ companyId, onCreated }) {
   const [open, setOpen] = useState(false);
@@ -48,11 +49,18 @@ function NewOnboardingDialog({ companyId, onCreated }) {
 function OnboardingDrawer({ id, companyId, onClose, onChanged }) {
   const [ob, setOb] = useState(null);
   const [templates, setTemplates] = useState([]);
+  const [files, setFiles] = useState([]);
   const [letterKind, setLetterKind] = useState('offer');
   const [drafting, setDrafting] = useState(false);
 
   const load = () => api.get(`/onboardings/${id}`).then((r) => setOb(r.data));
-  useEffect(() => { if (id) { load(); api.get(`/templates?company_id=${companyId}&category=onboarding`).then((r) => setTemplates(r.data)); } }, [id, companyId]);
+  useEffect(() => {
+    if (id) {
+      load();
+      api.get(`/templates?company_id=${companyId}&category=onboarding`).then((r) => setTemplates(r.data));
+      api.get(`/files?entity_type=onboarding&entity_id=${id}`).then((r) => setFiles(r.data));
+    }
+  }, [id, companyId]);
 
   const toggleItem = async (item_id, completed) => {
     try { const r = await api.post(`/onboardings/${id}/checklist/toggle`, { item_id, completed }); setOb(r.data); onChanged && onChanged(); } catch (e) { toast.error('Failed'); }
@@ -124,6 +132,10 @@ function OnboardingDrawer({ id, companyId, onClose, onChanged }) {
                 <Button size="sm" onClick={draftLetter} disabled={drafting} data-testid="draft-letter-button"><ExternalLink className="h-3.5 w-3.5 mr-1" />Draft & open</Button>
               </div>
               <p className="text-xs text-muted-foreground mt-2">AI drafts a formal letter you can copy or print.</p>
+              <div className="mt-3 pt-3 border-t">
+                <p className="text-xs font-semibold flex items-center gap-1 mb-2"><Paperclip className="h-3 w-3" /> Attached documents</p>
+                <FileUploader entityType="onboarding" entityId={ob.id} label="document" files={files} onUploaded={(f) => setFiles([f, ...files])} onDeleted={(fid) => setFiles(files.filter((x) => x.id !== fid))} buttonText="Upload document" />
+              </div>
             </div>
             <div className="rounded-xl border bg-card p-4">
               <h4 className="font-display font-semibold mb-3">Timeline (timestamped)</h4>

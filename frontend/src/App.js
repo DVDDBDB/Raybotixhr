@@ -19,6 +19,8 @@ import OffboardingPage from '@/pages/Offboarding';
 import PayrollPage from '@/pages/Payroll';
 import PayslipPrintPage from '@/pages/PayslipPrint';
 import BankReportPrintPage from '@/pages/BankReportPrint';
+import CalendarPage from '@/pages/Calendar';
+import JobsPage from '@/pages/Jobs';
 import AnalyticsPage from '@/pages/Analytics';
 import AdminUsersPage from '@/pages/AdminUsers';
 import AdminSettingsPage from '@/pages/AdminSettings';
@@ -41,6 +43,7 @@ function App() {
           <Route path="/dashboard" element={<ProtectedRoute><Shell><DashboardPage /></Shell></ProtectedRoute>} />
           <Route path="/companies" element={<ProtectedRoute><Shell><CompaniesPage /></Shell></ProtectedRoute>} />
           <Route path="/companies/:companyId/recruitment" element={<ProtectedRoute><Shell><RecruitmentPage /></Shell></ProtectedRoute>} />
+          <Route path="/companies/:companyId/jobs" element={<ProtectedRoute><Shell><JobsPage /></Shell></ProtectedRoute>} />
           <Route path="/companies/:companyId/onboarding" element={<ProtectedRoute><Shell><OnboardingPage /></Shell></ProtectedRoute>} />
           <Route path="/companies/:companyId/policies" element={<ProtectedRoute><Shell><PoliciesPage /></Shell></ProtectedRoute>} />
           <Route path="/companies/:companyId/training" element={<ProtectedRoute><Shell><TrainingPage /></Shell></ProtectedRoute>} />
@@ -48,6 +51,7 @@ function App() {
           <Route path="/companies/:companyId/payroll" element={<ProtectedRoute><Shell><PayrollPage /></Shell></ProtectedRoute>} />
           <Route path="/companies/:companyId/settings" element={<ProtectedRoute><Shell><CompanySettingsPage /></Shell></ProtectedRoute>} />
           <Route path="/analytics" element={<ProtectedRoute><Shell><AnalyticsPage /></Shell></ProtectedRoute>} />
+          <Route path="/calendar" element={<ProtectedRoute><Shell><CalendarPage /></Shell></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute adminOnly><Shell><AdminUsersPage /></Shell></ProtectedRoute>} />
           <Route path="/admin/settings" element={<ProtectedRoute adminOnly><Shell><AdminSettingsPage /></Shell></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><Shell><ProfilePage /></Shell></ProtectedRoute>} />

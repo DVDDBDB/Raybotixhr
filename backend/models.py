@@ -110,6 +110,7 @@ class CandidateCreate(BaseModel):
     expected_ctc: Optional[float] = None
     current_ctc: Optional[float] = None
     experience_years: Optional[float] = None
+    job_position_id: Optional[str] = None
 
 
 class CandidateUpdate(BaseModel):
@@ -129,6 +130,7 @@ class CandidateUpdate(BaseModel):
     expected_ctc: Optional[float] = None
     current_ctc: Optional[float] = None
     experience_years: Optional[float] = None
+    job_position_id: Optional[str] = None
 
 
 class TimelineEventCreate(BaseModel):

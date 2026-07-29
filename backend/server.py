@@ -11,8 +11,13 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
 
 from database import client, db  # noqa: E402
-from routers import auth_router, companies, candidates, onboarding, policies, training, offboarding, payroll, dashboard, analytics, admin, templates, ai  # noqa: E402
+from routers import (
+    auth_router, companies, candidates, onboarding, policies, training,
+    offboarding, payroll, dashboard, analytics, admin, templates, ai,
+    jobs, ai_extra, calendar_router, files,
+)  # noqa: E402
 from seed import seed  # noqa: E402
+from storage_service import init_storage  # noqa: E402
 
 app = FastAPI(title="HR Consultancy Platform")
 api_router = APIRouter(prefix="/api")
@@ -48,6 +53,10 @@ api_router.include_router(analytics.router)
 api_router.include_router(templates.router)
 api_router.include_router(ai.router)
 api_router.include_router(ai.email_router)
+api_router.include_router(ai_extra.router)
+api_router.include_router(jobs.router)
+api_router.include_router(calendar_router.router)
+api_router.include_router(files.router)
 
 app.include_router(api_router)
 
@@ -70,6 +79,10 @@ async def on_startup():
         await seed()
     except Exception as e:
         logger.exception("Seed failed: %s", e)
+    try:
+        init_storage()
+    except Exception as e:
+        logger.exception("Storage init failed (uploads disabled until fixed): %s", e)
 
 
 @app.on_event("shutdown")

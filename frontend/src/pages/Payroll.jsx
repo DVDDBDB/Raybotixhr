@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { PageHeader, EmptyState, StatCard } from '@/components/primitives';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -12,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { PlusCircle, Wallet, Play, Printer, Trash2, FileSpreadsheet, Receipt } from 'lucide-react';
+import { PlusCircle, Wallet, Play, Printer, Trash2, FileSpreadsheet, Receipt, Upload, Mail, Loader2, Building2, Landmark } from 'lucide-react';
 import { fmtINR, monthName } from '@/lib/format';
 import { useNavigate } from 'react-router-dom';
 
@@ -130,7 +131,7 @@ export default function PayrollPage() {
       <PageHeader
         title={`${company?.name || '…'} · Payroll (India)`}
         description="Employee salary structures, PF/ESI/TDS calculations, printable payslips and bank payment reports."
-        actions={<EmployeeDialog companyId={companyId} onSaved={load} />}
+        actions={<div className="flex items-center gap-2"><ImportEmployeesButton companyId={companyId} onImported={load} /><EmployeeDialog companyId={companyId} onSaved={load} /></div>}
       />
       <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -143,6 +144,7 @@ export default function PayrollPage() {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList data-testid="payroll-tabs">
             <TabsTrigger value="employees">Employees</TabsTrigger>
+            <TabsTrigger value="monthly">Monthly editor</TabsTrigger>
             <TabsTrigger value="run">Run payroll</TabsTrigger>
             <TabsTrigger value="runs">Runs & reports</TabsTrigger>
           </TabsList>
@@ -178,6 +180,10 @@ export default function PayrollPage() {
                 </Table>
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="monthly" className="mt-4">
+            <MonthlyEditor companyId={companyId} employees={employees} />
           </TabsContent>
 
           <TabsContent value="run" className="mt-4">
@@ -216,6 +222,8 @@ export default function PayrollPage() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" onClick={() => window.open(`/payroll/print/bank/${r.id}`, '_blank')} data-testid={`print-bank-${r.id}`}><Printer className="h-3.5 w-3.5 mr-1" />Bank report</Button>
+                        <PayrollEmailDialog runId={r.id} company={company} bankMode={false} />
+                        <PayrollEmailDialog runId={r.id} company={company} bankMode={true} />
                         <Button size="sm" variant="ghost" onClick={() => delRun(r.id)}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button>
                       </div>
                     </div>
@@ -249,3 +257,169 @@ export default function PayrollPage() {
     </>
   );
 }
+
+function ImportEmployeesButton({ companyId, onImported }) {
+  const inputRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const upload = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const r = await api.post(`/payroll/employees/import?company_id=${companyId}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      toast.success(`Imported ${r.data.created} employees${r.data.skipped ? `, ${r.data.skipped} skipped` : ''}`);
+      onImported && onImported();
+    } catch (e) { toast.error(e?.response?.data?.detail || 'Import failed'); }
+    finally { setBusy(false); if (inputRef.current) inputRef.current.value = ''; }
+  };
+  return (
+    <div className="inline-flex">
+      <input ref={inputRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => upload(e.target.files[0])} />
+      <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={busy} data-testid="payroll-import-excel">
+        {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />} Import from Excel
+      </Button>
+    </div>
+  );
+}
+
+function MonthlyEditor({ companyId, employees }) {
+  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [rows, setRows] = useState([]);  // employee_id -> {overtime, extra_allowance, extra_deduction, lop_days}
+  const [preview, setPreview] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [ovs, lvs, pv] = await Promise.all([
+        api.get(`/payroll/overrides?company_id=${companyId}&month=${month}&year=${year}`),
+        api.get(`/payroll/leaves?company_id=${companyId}&month=${month}&year=${year}`),
+        api.post('/payroll/preview', { company_id: companyId, month: +month, year: +year }).catch(() => null),
+      ]);
+      const ovMap = Object.fromEntries((ovs.data || []).map((o) => [o.employee_id, o]));
+      const lvMap = Object.fromEntries((lvs.data || []).map((l) => [l.employee_id, l]));
+      setRows(employees.map((e) => ({
+        employee_id: e.id, name: e.name, employee_code: e.employee_code, role: e.role,
+        overtime_amount: ovMap[e.id]?.overtime_amount || 0,
+        extra_allowance: ovMap[e.id]?.extra_allowance || 0,
+        extra_deduction: ovMap[e.id]?.extra_deduction || 0,
+        lop_days: lvMap[e.id]?.lop_days || 0,
+        leaves_taken: lvMap[e.id]?.leaves_taken || 0,
+      })));
+      setPreview(pv?.data || null);
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { if (employees.length) load(); }, [companyId, month, year, employees.length]);
+
+  const setField = (empId, field, val) => setRows(rows.map((r) => r.employee_id === empId ? { ...r, [field]: val } : r));
+
+  const saveRow = async (r) => {
+    try {
+      await Promise.all([
+        api.post('/payroll/overrides', { company_id: companyId, employee_id: r.employee_id, month: +month, year: +year, overtime_amount: +r.overtime_amount || 0, extra_allowance: +r.extra_allowance || 0, extra_deduction: +r.extra_deduction || 0 }),
+        api.post('/payroll/leaves', { company_id: companyId, employee_id: r.employee_id, month: +month, year: +year, leaves_taken: +r.leaves_taken || 0, lop_days: +r.lop_days || 0 }),
+      ]);
+      toast.success(`Saved for ${r.name}`);
+      load();
+    } catch (e) { toast.error('Save failed'); }
+  };
+
+  const saveAll = async () => {
+    setLoading(true);
+    try {
+      for (const r of rows) await saveRow(r);
+      toast.success('All rows saved');
+    } finally { setLoading(false); }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card className="p-4">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="space-y-1"><Label className="text-xs">Month</Label><Select value={String(month)} onValueChange={(v) => setMonth(+v)}><SelectTrigger className="w-40 h-9" data-testid="me-month"><SelectValue /></SelectTrigger><SelectContent>{Array.from({ length: 12 }).map((_, i) => <SelectItem key={i+1} value={String(i+1)}>{monthName(i+1)}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1"><Label className="text-xs">Year</Label><Input type="number" value={year} onChange={(e) => setYear(+e.target.value)} className="w-28 h-9" data-testid="me-year" /></div>
+          <Button size="sm" variant="outline" onClick={load} disabled={loading} data-testid="me-refresh">{loading ? 'Loading…' : 'Refresh'}</Button>
+          <Button size="sm" onClick={saveAll} disabled={loading} data-testid="me-save-all">Save all</Button>
+          {preview && <p className="ml-auto text-sm text-muted-foreground">Preview net payout: <span className="text-foreground font-medium">{fmtINR(preview.totals.net_pay)}</span></p>}
+        </div>
+      </Card>
+      {employees.length === 0 ? <EmptyState icon={Wallet} title="Add employees first" description="Add or import employees to use the monthly editor." /> : (
+        <div className="rounded-xl border bg-card overflow-x-auto">
+          <Table>
+            <TableHeader><TableRow>
+              <TableHead>Employee</TableHead>
+              <TableHead className="text-right">Overtime (₹)</TableHead>
+              <TableHead className="text-right">Extra allowance</TableHead>
+              <TableHead className="text-right">Extra deduction</TableHead>
+              <TableHead className="text-right">Leaves</TableHead>
+              <TableHead className="text-right">LoP days</TableHead>
+              <TableHead className="text-right">Preview net</TableHead>
+              <TableHead></TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
+              {rows.map((r) => {
+                const pvEntry = preview?.entries?.find((e) => e.employee_id === r.employee_id);
+                return (
+                  <TableRow key={r.employee_id} data-testid={`me-row-${r.employee_id}`}>
+                    <TableCell><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">{r.role || '—'} · {r.employee_code || '—'}</p></TableCell>
+                    <TableCell><Input type="number" className="h-8 text-right w-28" value={r.overtime_amount} onChange={(e) => setField(r.employee_id, 'overtime_amount', e.target.value)} data-testid={`me-overtime-${r.employee_id}`} /></TableCell>
+                    <TableCell><Input type="number" className="h-8 text-right w-28" value={r.extra_allowance} onChange={(e) => setField(r.employee_id, 'extra_allowance', e.target.value)} data-testid={`me-extra-all-${r.employee_id}`} /></TableCell>
+                    <TableCell><Input type="number" className="h-8 text-right w-28" value={r.extra_deduction} onChange={(e) => setField(r.employee_id, 'extra_deduction', e.target.value)} data-testid={`me-extra-ded-${r.employee_id}`} /></TableCell>
+                    <TableCell><Input type="number" className="h-8 text-right w-20" value={r.leaves_taken} onChange={(e) => setField(r.employee_id, 'leaves_taken', e.target.value)} data-testid={`me-leaves-${r.employee_id}`} /></TableCell>
+                    <TableCell><Input type="number" className="h-8 text-right w-20" value={r.lop_days} onChange={(e) => setField(r.employee_id, 'lop_days', e.target.value)} data-testid={`me-lop-${r.employee_id}`} /></TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">{pvEntry ? fmtINR(pvEntry.net_pay) : '—'}</TableCell>
+                    <TableCell><Button size="sm" variant="outline" onClick={() => saveRow(r)} data-testid={`me-save-${r.employee_id}`}>Save</Button></TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PayrollEmailDialog({ runId, company, bankMode }) {
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState((company?.directors || []).map((d) => d.email).filter(Boolean).join(', '));
+  const [cc, setCc] = useState((company?.default_cc_emails || []).join(', '));
+  const [msg, setMsg] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const send = async () => {
+    setSending(true);
+    try {
+      const r = await api.post(`/payroll/runs/${runId}/email`, {
+        to: to.split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
+        cc: cc.split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
+        message: msg, include_bank_only: bankMode,
+      });
+      const st = r.data.result?.status;
+      if (st === 'sent') toast.success('Sent');
+      else if (st === 'queued') toast.message('Queued as draft (SMTP not configured)');
+      else toast.error('Failed');
+      setOpen(false);
+    } catch (e) { toast.error('Failed'); }
+    finally { setSending(false); }
+  };
+
+  const Icon = bankMode ? Landmark : Building2;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="sm" variant="outline" data-testid={`email-${bankMode ? 'bank' : 'company'}-${runId}`}><Mail className="h-3.5 w-3.5 mr-1" /><Icon className="h-3.5 w-3.5 mr-1" />{bankMode ? 'Email bank' : 'Email company'}</Button></DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader><DialogTitle>{bankMode ? 'Email bank payment advice' : 'Email payroll to company'}</DialogTitle><DialogDescription>{bankMode ? 'Only name, bank details and net amount.' : 'Full payroll breakdown with PF/ESI/TDS.'}</DialogDescription></DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1"><Label>To</Label><Input value={to} onChange={(e) => setTo(e.target.value)} data-testid={`email-to-${bankMode ? 'bank' : 'co'}`} /></div>
+          <div className="space-y-1"><Label>CC</Label><Input value={cc} onChange={(e) => setCc(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Message</Label><Textarea rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} /></div>
+        </div>
+        <DialogFooter><Button onClick={send} disabled={sending}>{sending ? 'Sending…' : 'Send'}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+

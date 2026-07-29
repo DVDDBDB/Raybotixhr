@@ -156,6 +156,20 @@ export default function AIEmailPanel({
       </div>
 
       <div className="flex justify-end gap-2">
+        <Button size="sm" variant="outline" onClick={async () => {
+          const name = prompt('Template name?', `${defaultKind === 'recruitment_stage' ? stage : entityType} · ${new Date().toLocaleDateString()}`);
+          if (!name) return;
+          try {
+            await api.post('/ai/save-as-template', {
+              company_id: companyId,
+              name,
+              category: entityType === 'candidate' ? 'recruitment' : entityType,
+              stage: entityType === 'candidate' ? stage : null,
+              subject, body,
+            });
+            toast.success('Saved as template');
+          } catch (e) { toast.error('Failed to save template'); }
+        }} disabled={!subject || !body} data-testid="email-save-template">Save as template</Button>
         <Button size="sm" onClick={send} disabled={sending || !subject || !body} data-testid="email-send-button">
           {sending ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Send className="h-3.5 w-3.5 mr-1" />} Send
         </Button>

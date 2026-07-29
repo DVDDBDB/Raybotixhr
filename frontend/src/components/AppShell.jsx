@@ -13,16 +13,19 @@ import {
 import {
   LayoutDashboard, Building2, Users, ClipboardList, FileText, GraduationCap, DoorClosed,
   Wallet, BarChart3, Shield, LogOut, ChevronDown, Menu, Bell, User, KeyRound, Search, PlusCircle,
+  Briefcase, CalendarDays,
 } from 'lucide-react';
 
 const mainNav = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, testId: 'nav-dashboard' },
   { to: '/companies', label: 'Companies', icon: Building2, testId: 'nav-companies' },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays, testId: 'nav-calendar' },
   { to: '/analytics', label: 'Analytics', icon: BarChart3, testId: 'nav-analytics' },
 ];
 
 const companyNav = (cid) => [
   { to: `/companies/${cid}/recruitment`, label: 'Recruitment', icon: Users, testId: 'nav-recruitment' },
+  { to: `/companies/${cid}/jobs`, label: 'Job Requirements', icon: Briefcase, testId: 'nav-jobs' },
   { to: `/companies/${cid}/onboarding`, label: 'Onboarding', icon: ClipboardList, testId: 'nav-onboarding' },
   { to: `/companies/${cid}/policies`, label: 'HR Policies', icon: FileText, testId: 'nav-policies' },
   { to: `/companies/${cid}/training`, label: 'Training', icon: GraduationCap, testId: 'nav-training' },

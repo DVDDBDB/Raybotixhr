@@ -136,6 +136,17 @@ async def update_candidate(cid: str, payload: CandidateUpdate, current=Depends(g
         ops["$push"] = {"timeline": {"$each": events}}
     await db.candidates.update_one({"id": cid}, ops)
 
+    # When moved to "hired", clear follow-up (candidate goes to onboarding now)
+    if "stage" in updates and updates["stage"] == "hired":
+        await db.candidates.update_one({"id": cid}, {"$set": {"next_followup_date": None, "next_action": None}})
+        # Increment job positions_filled
+        if existing.get("job_position_id"):
+            await db.jobs.update_one({"id": existing["job_position_id"]}, {"$inc": {"positions_filled": 1}})
+            # Auto-close if positions filled
+            job = await db.jobs.find_one({"id": existing["job_position_id"]}, {"_id": 0})
+            if job and job.get("positions_filled", 0) >= job.get("positions_count", 1):
+                await db.jobs.update_one({"id": existing["job_position_id"]}, {"$set": {"status": "closed", "closed_at": now}})
+
     # Auto-create onboarding when moved to "hired"
     if "stage" in updates and updates["stage"] == "hired":
         existing_ob = await db.onboardings.find_one({"candidate_id": cid})

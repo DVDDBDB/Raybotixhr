@@ -55,7 +55,7 @@ export default function PoliciesPage() {
     if (!selected) return;
     try {
       const r = await api.patch(`/policies/${selected.id}`, { title, category, content });
-      setSelected(r.data);
+      setSelected(null);  // Close editor and show list
       toast.success('Saved'); load();
     } catch (e) { toast.error('Save failed'); }
   };

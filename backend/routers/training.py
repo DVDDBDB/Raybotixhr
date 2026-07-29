@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from auth import get_current_user
 from database import db, serialize_doc, prepare_for_mongo
 from models import TrainingCreate, TrainingUpdate, TrainingSendRequest
-from email_service import send_email_sync
+from email_service import send_email
 
 router = APIRouter(prefix="/trainings", tags=["trainings"])
 
@@ -83,7 +83,7 @@ async def send_training(tid: str, payload: TrainingSendRequest, current=Depends(
     subject = payload.subject or f"Training: {training['title']}"
     body = (payload.body_prefix or "") + "\n\n" + training.get("content", "")
 
-    result = send_email_sync(list(recipients), subject, body, cc=cc)
+    result = await send_email(list(recipients), subject, body, cc=cc)
     now = datetime.utcnow().isoformat()
     entry = {
         "id": str(uuid.uuid4()),

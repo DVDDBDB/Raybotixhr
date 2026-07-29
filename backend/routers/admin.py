@@ -107,3 +107,55 @@ async def reset_entity_timeline(entity_type: str, entity_id: str, current=Depend
     now = datetime.utcnow().isoformat()
     await coll.update_one({"id": entity_id}, {"$set": {"timeline": [{"id": str(uuid.uuid4()), "kind": "reset", "title": "Timeline reset by admin", "detail": f"Reset by {current['name']}", "actor_id": current["id"], "actor_name": current["name"], "timestamp": now}], "updated_at": now}})
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# SMTP configuration (stored in Mongo; admins can update anytime)
+# ---------------------------------------------------------------------------
+from pydantic import BaseModel
+
+
+class SMTPConfig(BaseModel):
+    enabled: bool = True
+    host: str
+    port: int = 587
+    user: str
+    password: str
+    from_addr: str | None = None
+    use_tls: bool = True
+
+
+@router.get("/smtp")
+async def get_smtp(current=Depends(get_admin)):
+    doc = await db.app_settings.find_one({"key": "smtp"}, {"_id": 0}) or {"enabled": False, "host": "", "port": 587, "user": "", "password": "", "from_addr": "", "use_tls": True}
+    # Do not expose password in GET, return masked
+    if doc.get("password"):
+        doc["password_set"] = True
+        doc["password"] = ""
+    return doc
+
+
+@router.post("/smtp")
+async def save_smtp(payload: SMTPConfig, current=Depends(get_admin)):
+    now = datetime.utcnow().isoformat()
+    data = payload.model_dump()
+    # If password blank in payload, keep the existing one
+    if not data.get("password"):
+        existing = await db.app_settings.find_one({"key": "smtp"}, {"_id": 0}) or {}
+        if existing.get("password"):
+            data["password"] = existing["password"]
+    data["key"] = "smtp"
+    data["updated_at"] = now
+    await db.app_settings.update_one({"key": "smtp"}, {"$set": data}, upsert=True)
+    return {"ok": True}
+
+
+class SMTPTestRequest(BaseModel):
+    to: str
+
+
+@router.post("/smtp/test")
+async def test_smtp(payload: SMTPTestRequest, current=Depends(get_admin)):
+    from email_service import send_email as _send
+    result = await _send([payload.to], "HR Compass SMTP test", "This is a test message from HR Compass. If you received this, your SMTP is working \u2705")
+    return result

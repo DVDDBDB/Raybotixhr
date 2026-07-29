@@ -51,7 +51,7 @@ export default function TrainingPage() {
 
   const save = async () => {
     if (!selected) return;
-    try { const r = await api.patch(`/trainings/${selected.id}`, { title: selected.title, description: selected.description, content: selected.content, audience: selected.audience, duration_minutes: selected.duration_minutes }); setSelected(r.data); toast.success('Saved'); load(); }
+    try { const r = await api.patch(`/trainings/${selected.id}`, { title: selected.title, description: selected.description, content: selected.content, audience: selected.audience, duration_minutes: selected.duration_minutes }); setSelected(null); toast.success('Saved'); load(); }
     catch (e) { toast.error('Save failed'); }
   };
 

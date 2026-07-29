@@ -14,7 +14,7 @@ from models import (
 from ai_service import (
     draft_recruitment_email, draft_policy, draft_training_program, draft_letter,
 )
-from email_service import send_email_sync
+from email_service import send_email, smtp_configured
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 email_router = APIRouter(prefix="/emails", tags=["emails"])
@@ -77,7 +77,7 @@ async def ai_draft_letter(payload: DraftLetterRequest, current=Depends(get_curre
 # Send email
 # ---------------------------------------------------------------------------
 @email_router.post("/send")
-async def send_email(payload: SendEmailRequest, current=Depends(get_current_user)):
+async def send_email_endpoint(payload: SendEmailRequest, current=Depends(get_current_user)):
     # Auto-add company default CC
     cc = list(payload.cc or [])
     if payload.company_id:
@@ -87,7 +87,7 @@ async def send_email(payload: SendEmailRequest, current=Depends(get_current_user
                 if e not in cc:
                     cc.append(e)
 
-    result = send_email_sync(payload.to, payload.subject, payload.body, cc=cc)
+    result = await send_email(payload.to, payload.subject, payload.body, cc=cc)
     now = datetime.utcnow().isoformat()
 
     # Log to activity + attach to entity timeline if applicable
@@ -145,5 +145,5 @@ async def email_history(entity_type: Optional[str] = None, entity_id: Optional[s
 
 @email_router.get("/smtp-status")
 async def smtp_status(current=Depends(get_current_user)):
-    from email_service import smtp_configured
-    return {"configured": smtp_configured()}
+    configured = await smtp_configured()
+    return {"configured": configured}

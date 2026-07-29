@@ -1,62 +1,54 @@
 [
   {
-    "content": "Phase 1: Get Emergent LLM integration playbook",
+    "content": "Phase 3.1: Storage service + file upload/download endpoints",
     "status": "completed"
   },
   {
-    "content": "Phase 1: Create test_core.py with AI drafting + India payroll calc",
+    "content": "Phase 3.2: Dynamic SMTP config (DB-stored, admin UI settable)",
     "status": "completed"
   },
   {
-    "content": "Phase 1: Run test_core.py and fix until working",
+    "content": "Phase 3.3: Job Positions/Requirements - backend models + endpoints",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Get design guidelines",
+    "content": "Phase 3.4: Candidate rating (AI + keyword) endpoint",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Backend - Auth (JWT + roles), Companies, Candidates, Templates",
+    "content": "Phase 3.5: Hired candidate auto-removed from followups",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Backend - Onboarding, Policies, Training, Offboarding",
+    "content": "Phase 3.6: Save AI drafts as templates",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Backend - Payroll India (PF/ESI/TDS), Dashboard, Analytics, Admin",
+    "content": "Phase 3.7: Payroll Excel import + monthly overrides + leaves + emails",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Backend - AI drafting endpoints + Email service (SMTP)",
+    "content": "Phase 3.8: Calendar view for follow-ups",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Frontend - Login, Dashboard, Company switcher, Layout",
+    "content": "Phase 3.9: Frontend - Jobs page + candidate position dropdown",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Frontend - Recruitment pipeline, Candidate profile, Onboarding",
+    "content": "Phase 3.10: Frontend - Resume upload on candidates/onboarding",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Frontend - Policies, Training, Offboarding, Payroll pages",
+    "content": "Phase 3.11: Frontend - Payroll enhancements UI (import, overrides, email)",
     "status": "completed"
   },
   {
-    "content": "Phase 2: Frontend - Analytics, Admin settings, Notifications",
+    "content": "Phase 3.12: Frontend - Calendar page + SMTP settings UI + Policies/Training UX",
     "status": "completed"
   },
   {
-    "content": "Phase 2: All user stories covered in Development",
-    "status": "completed"
-  },
-  {
-    "content": "Phase 2: End to End Testing using Testing Agent",
-    "status": "completed"
-  },
-  {
-    "content": "Phase 2: Fix critical bugs from testing agent (reset-timeline 500, offboarding letter body)",
-    "status": "completed"
+    "content": "Phase 3: End-to-end testing with testing_agent_v3",
+    "status": "in_progress"
   }
 ]
