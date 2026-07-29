@@ -102,7 +102,7 @@ async def update_checklists(payload: dict, current=Depends(get_admin)):
 async def reset_entity_timeline(entity_type: str, entity_id: str, current=Depends(get_admin)):
     coll_map = {"candidate": db.candidates, "onboarding": db.onboardings, "offboarding": db.offboardings}
     coll = coll_map.get(entity_type)
-    if not coll:
+    if coll is None:
         raise HTTPException(status_code=400, detail="Invalid entity_type")
     now = datetime.utcnow().isoformat()
     await coll.update_one({"id": entity_id}, {"$set": {"timeline": [{"id": str(uuid.uuid4()), "kind": "reset", "title": "Timeline reset by admin", "detail": f"Reset by {current['name']}", "actor_id": current["id"], "actor_name": current["name"], "timestamp": now}], "updated_at": now}})

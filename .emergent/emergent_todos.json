@@ -49,10 +49,14 @@
   },
   {
     "content": "Phase 2: All user stories covered in Development",
-    "status": "in_progress"
+    "status": "completed"
   },
   {
     "content": "Phase 2: End to End Testing using Testing Agent",
-    "status": "pending"
+    "status": "completed"
+  },
+  {
+    "content": "Phase 2: Fix critical bugs from testing agent (reset-timeline 500, offboarding letter body)",
+    "status": "completed"
   }
 ]

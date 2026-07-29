@@ -4,6 +4,7 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Depends
+from pydantic import BaseModel
 
 from auth import get_current_user
 from database import db, serialize_doc, prepare_for_mongo
@@ -79,8 +80,15 @@ async def toggle_checklist(oid: str, payload: ChecklistToggle, current=Depends(g
     return serialize_doc(d)
 
 
+class OffboardingLetterSave(BaseModel):
+    kind: str
+    content: str
+
+
 @router.post("/{oid}/letter")
-async def save_letter(oid: str, kind: str, content: str, current=Depends(get_current_user)):
+async def save_letter(oid: str, payload: OffboardingLetterSave, current=Depends(get_current_user)):
+    kind = payload.kind
+    content = payload.content
     now = datetime.utcnow().isoformat()
     letter = {"kind": kind, "content": content, "saved_at": now, "actor_name": current["name"]}
     await db.offboardings.update_one({"id": oid}, {"$set": {f"letters.{kind}": letter, "updated_at": now}, "$push": {"timeline": {"id": str(uuid.uuid4()), "kind": "letter", "title": f"Letter saved: {kind}", "detail": "", "actor_id": current["id"], "actor_name": current["name"], "timestamp": now}}})

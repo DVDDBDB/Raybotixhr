@@ -60,7 +60,7 @@ export default function OffboardingPage() {
     setDrafting(true);
     try {
       const r = await api.post('/ai/draft-letter', { kind: letterKind, employee_name: current.name, role: current.role, company_name: company?.name, exit_date: current.exit_date });
-      await api.post(`/offboardings/${openId}/letter`, null, { params: { kind: letterKind, content: r.data.content } });
+      await api.post(`/offboardings/${openId}/letter`, { kind: letterKind, content: r.data.content });
       const w = window.open('', '_blank');
       w.document.write(`<pre style="font-family: -apple-system, system-ui; padding: 32px; white-space: pre-wrap; line-height: 1.6">${r.data.content}</pre>`);
       w.document.title = `${letterKind} letter - ${current.name}`;
