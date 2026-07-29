@@ -1,0 +1,109 @@
+"""Admin: users CRUD, dangerous actions."""
+from datetime import datetime
+import uuid
+
+from fastapi import APIRouter, HTTPException, Depends
+
+from auth import hash_password, get_admin, get_current_user
+from database import db, serialize_doc
+from models import UserCreate, UserUpdate, PasswordChange
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+@router.get("/users")
+async def list_users(current=Depends(get_admin)):
+    docs = await db.users.find({}, {"_id": 0, "password_hash": 0}).sort("created_at", -1).to_list(500)
+    return [serialize_doc(d) for d in docs]
+
+
+@router.post("/users")
+async def create_user(payload: UserCreate, current=Depends(get_admin)):
+    exists = await db.users.find_one({"email": payload.email.lower()})
+    if exists:
+        raise HTTPException(status_code=400, detail="User with this email already exists")
+    if payload.role not in ("admin", "manager", "staff"):
+        raise HTTPException(status_code=400, detail="Invalid role")
+    now = datetime.utcnow().isoformat()
+    user = {
+        "id": str(uuid.uuid4()),
+        "name": payload.name,
+        "email": payload.email.lower(),
+        "password_hash": hash_password(payload.password),
+        "role": payload.role,
+        "active": True,
+        "assigned_company_ids": payload.assigned_company_ids or [],
+        "created_at": now,
+    }
+    await db.users.insert_one(user)
+    return serialize_doc({k: v for k, v in user.items() if k != "password_hash"})
+
+
+@router.patch("/users/{uid}")
+async def update_user(uid: str, payload: UserUpdate, current=Depends(get_admin)):
+    updates = {k: v for k, v in payload.model_dump(mode="json", exclude_none=True).items()}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    await db.users.update_one({"id": uid}, {"$set": updates})
+    u = await db.users.find_one({"id": uid}, {"_id": 0, "password_hash": 0})
+    return serialize_doc(u)
+
+
+@router.post("/users/{uid}/password")
+async def admin_change_password(uid: str, payload: PasswordChange, current=Depends(get_admin)):
+    if len(payload.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    await db.users.update_one({"id": uid}, {"$set": {"password_hash": hash_password(payload.new_password)}})
+    return {"ok": True}
+
+
+@router.post("/users/{uid}/revoke")
+async def revoke_user(uid: str, current=Depends(get_admin)):
+    await db.users.update_one({"id": uid}, {"$set": {"active": False}})
+    return {"ok": True}
+
+
+@router.post("/users/{uid}/activate")
+async def activate_user(uid: str, current=Depends(get_admin)):
+    await db.users.update_one({"id": uid}, {"$set": {"active": True}})
+    return {"ok": True}
+
+
+@router.delete("/users/{uid}")
+async def delete_user(uid: str, current=Depends(get_admin)):
+    if uid == current["id"]:
+        raise HTTPException(status_code=400, detail="Cannot delete yourself")
+    await db.users.delete_one({"id": uid})
+    return {"ok": True}
+
+
+@router.get("/settings")
+async def get_settings(current=Depends(get_current_user)):
+    checklists = await db.app_settings.find_one({"key": "default_checklists"}, {"_id": 0})
+    return {"default_checklists": checklists or {}}
+
+
+@router.patch("/settings/checklists")
+async def update_checklists(payload: dict, current=Depends(get_admin)):
+    now = datetime.utcnow().isoformat()
+    await db.app_settings.update_one(
+        {"key": "default_checklists"},
+        {"$set": {
+            "onboarding": payload.get("onboarding", []),
+            "offboarding": payload.get("offboarding", []),
+            "updated_at": now,
+        }},
+        upsert=True,
+    )
+    return {"ok": True}
+
+
+@router.post("/reset-timeline/{entity_type}/{entity_id}")
+async def reset_entity_timeline(entity_type: str, entity_id: str, current=Depends(get_admin)):
+    coll_map = {"candidate": db.candidates, "onboarding": db.onboardings, "offboarding": db.offboardings}
+    coll = coll_map.get(entity_type)
+    if not coll:
+        raise HTTPException(status_code=400, detail="Invalid entity_type")
+    now = datetime.utcnow().isoformat()
+    await coll.update_one({"id": entity_id}, {"$set": {"timeline": [{"id": str(uuid.uuid4()), "kind": "reset", "title": "Timeline reset by admin", "detail": f"Reset by {current['name']}", "actor_id": current["id"], "actor_name": current["name"], "timestamp": now}], "updated_at": now}})
+    return {"ok": True}

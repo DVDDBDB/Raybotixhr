@@ -1,0 +1,293 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { PageHeader, StageBadge, PriorityBadge, TimelineItem, EmptyState } from '@/components/primitives';
+import { api } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
+import { toast } from 'sonner';
+import { PlusCircle, LayoutGrid, ListChecks, Users, Trash2 } from 'lucide-react';
+import { STAGES, STAGE_LABELS, PRIORITY_LABELS, NEXT_ACTIONS, fmtDate } from '@/lib/format';
+import AIEmailPanel from '@/components/AIEmailPanel';
+
+function NewCandidateDialog({ companyId, onCreated }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '' });
+
+  const submit = async () => {
+    if (!f.name || !f.email || !f.role_applied) return toast.error('Name, email and role are required');
+    try {
+      await api.post('/candidates', { ...f, company_id: companyId });
+      toast.success('Candidate added'); setOpen(false); setF({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '' });
+      onCreated && onCreated();
+    } catch (e) { toast.error(e?.response?.data?.detail || 'Failed'); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button data-testid="add-candidate-button"><PlusCircle className="h-4 w-4 mr-2" />Add candidate</Button></DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader><DialogTitle>Add candidate</DialogTitle><DialogDescription>Basic information; you can enrich after creating.</DialogDescription></DialogHeader>
+        <div className="grid md:grid-cols-2 gap-3">
+          <div className="space-y-1.5 md:col-span-2"><Label>Full name *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="candidate-name-input" /></div>
+          <div className="space-y-1.5"><Label>Email *</Label><Input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} data-testid="candidate-email-input" /></div>
+          <div className="space-y-1.5"><Label>Phone</Label><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label>Role applied *</Label><Input value={f.role_applied} onChange={(e) => setF({ ...f, role_applied: e.target.value })} data-testid="candidate-role-input" /></div>
+          <div className="space-y-1.5"><Label>Source</Label><Input value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} placeholder="LinkedIn, Naukri…" /></div>
+          <div className="space-y-1.5"><Label>Stage</Label><Select value={f.stage} onValueChange={(v) => setF({ ...f, stage: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1.5"><Label>Priority</Label><Select value={f.priority} onValueChange={(v) => setF({ ...f, priority: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.keys(PRIORITY_LABELS).map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABELS[p]}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1.5"><Label>Next action</Label><Select value={f.next_action} onValueChange={(v) => setF({ ...f, next_action: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{NEXT_ACTIONS.map((a) => <SelectItem key={a} value={a} className="capitalize">{a}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1.5"><Label>Follow-up date</Label><Input type="date" value={f.next_followup_date} onChange={(e) => setF({ ...f, next_followup_date: e.target.value })} data-testid="candidate-followup-date" /></div>
+          <div className="space-y-1.5 md:col-span-2"><Label>Notes</Label><Textarea rows={3} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></div>
+        </div>
+        <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={submit} data-testid="candidate-save-button">Save candidate</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CandidateDrawer({ id, companyId, open, onOpenChange, onChanged }) {
+  const [candidate, setCandidate] = useState(null);
+  const [templates, setTemplates] = useState([]);
+
+  useEffect(() => {
+    if (!id || !open) return;
+    api.get(`/candidates/${id}`).then((r) => setCandidate(r.data));
+    api.get(`/templates?company_id=${companyId}&category=recruitment`).then((r) => setTemplates(r.data));
+  }, [id, open]);
+
+  const patch = async (fields) => {
+    try { const r = await api.patch(`/candidates/${id}`, fields); setCandidate(r.data); onChanged && onChanged(); }
+    catch (e) { toast.error(e?.response?.data?.detail || 'Update failed'); }
+  };
+
+  const addTimelineEvent = async (kind, title) => {
+    try { await api.post(`/candidates/${id}/timeline`, { kind, title }); const r = await api.get(`/candidates/${id}`); setCandidate(r.data); toast.success('Logged'); }
+    catch (e) { toast.error('Failed'); }
+  };
+
+  if (!candidate) return null;
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full sm:max-w-3xl overflow-y-auto" data-testid="candidate-drawer">
+        <SheetHeader>
+          <SheetTitle className="font-display">{candidate.name}</SheetTitle>
+          <SheetDescription>{candidate.role_applied} · {candidate.email}</SheetDescription>
+        </SheetHeader>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="space-y-4">
+            <div className="rounded-xl border bg-card p-4 space-y-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <StageBadge stage={candidate.stage} />
+                <PriorityBadge priority={candidate.priority} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Stage</Label>
+                  <Select value={candidate.stage} onValueChange={(v) => patch({ stage: v })}>
+                    <SelectTrigger data-testid="drawer-stage-select"><SelectValue /></SelectTrigger>
+                    <SelectContent>{STAGES.map((s) => <SelectItem key={s} value={s}>{STAGE_LABELS[s]}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Priority</Label>
+                  <Select value={candidate.priority} onValueChange={(v) => patch({ priority: v })}>
+                    <SelectTrigger data-testid="drawer-priority-select"><SelectValue /></SelectTrigger>
+                    <SelectContent>{Object.keys(PRIORITY_LABELS).map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABELS[p]}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Next action</Label>
+                  <Select value={candidate.next_action || 'call'} onValueChange={(v) => patch({ next_action: v })}>
+                    <SelectTrigger data-testid="drawer-next-action"><SelectValue /></SelectTrigger>
+                    <SelectContent>{NEXT_ACTIONS.map((a) => <SelectItem key={a} value={a} className="capitalize">{a}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Follow-up date</Label>
+                  <Input type="date" value={candidate.next_followup_date || ''} onChange={(e) => patch({ next_followup_date: e.target.value })} data-testid="drawer-followup-date" />
+                </div>
+              </div>
+              <Textarea rows={3} placeholder="Notes…" value={candidate.notes || ''} onChange={(e) => setCandidate({ ...candidate, notes: e.target.value })} onBlur={(e) => patch({ notes: e.target.value })} />
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => addTimelineEvent('call', 'Called candidate')} data-testid="log-call-button">Log call</Button>
+                <Button variant="outline" size="sm" onClick={() => addTimelineEvent('interview', 'Interview conducted')} data-testid="log-interview-button">Log interview</Button>
+                <Button variant="outline" size="sm" onClick={() => addTimelineEvent('note', prompt('Note:') || 'Note')} data-testid="log-note-button">Add note</Button>
+              </div>
+            </div>
+            <div className="rounded-xl border bg-card p-4">
+              <h4 className="font-display font-semibold mb-3">Timeline</h4>
+              <div className="relative timeline-rail pl-1">
+                {(candidate.timeline || []).slice().reverse().map((ev) => (
+                  <TimelineItem key={ev.id} event={ev} />
+                ))}
+                {(!candidate.timeline || candidate.timeline.length === 0) && <p className="text-sm text-muted-foreground">No activity yet.</p>}
+              </div>
+            </div>
+          </div>
+          <div>
+            <AIEmailPanel
+              candidate={{ ...candidate, company_name: candidate.company_name }}
+              companyId={companyId}
+              entityType="candidate"
+              entityId={candidate.id}
+              templates={templates}
+              onSent={() => api.get(`/candidates/${id}`).then((r) => setCandidate(r.data))}
+            />
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function KanbanBoard({ candidates, onOpen, onStageChange }) {
+  const [dragging, setDragging] = useState(null);
+
+  const dropOn = (stage) => (e) => {
+    e.preventDefault();
+    if (!dragging || dragging.stage === stage) return;
+    onStageChange(dragging.id, stage);
+    setDragging(null);
+  };
+
+  return (
+    <div className="kanban-scroll flex gap-3 overflow-x-auto pb-3">
+      {STAGES.map((s) => {
+        const items = candidates.filter((c) => c.stage === s);
+        return (
+          <div key={s} className="min-w-[260px] w-[260px] rounded-xl border bg-muted/40 p-2" onDragOver={(e) => e.preventDefault()} onDrop={dropOn(s)} data-testid={`kanban-column-${s}`}>
+            <div className="flex items-center justify-between px-2 py-1">
+              <div className="flex items-center gap-2"><StageBadge stage={s} /><span className="text-xs text-muted-foreground">{items.length}</span></div>
+            </div>
+            <div className="space-y-2 mt-2">
+              {items.map((c) => (
+                <div
+                  key={c.id}
+                  draggable
+                  onDragStart={() => setDragging({ id: c.id, stage: c.stage })}
+                  onClick={() => onOpen(c.id)}
+                  className="rounded-lg border bg-card p-3 hover:shadow cursor-grab active:cursor-grabbing"
+                  data-testid={`kanban-card-${c.id}`}
+                >
+                  <p className="font-medium truncate">{c.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{c.role_applied}</p>
+                  <div className="flex items-center justify-between mt-2">
+                    <PriorityBadge priority={c.priority} />
+                    <span className="text-[10px] text-muted-foreground">{c.next_followup_date ? fmtDate(c.next_followup_date) : ''}</span>
+                  </div>
+                </div>
+              ))}
+              {items.length === 0 && <p className="text-xs text-muted-foreground px-2 py-6 text-center">Empty</p>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function RecruitmentPage() {
+  const { companyId } = useParams();
+  const [company, setCompany] = useState(null);
+  const [candidates, setCandidates] = useState([]);
+  const [view, setView] = useState('kanban');
+  const [search, setSearch] = useState('');
+  const [priority, setPriority] = useState('all');
+  const [openId, setOpenId] = useState(null);
+  const [params, setParams] = useSearchParams();
+
+  const load = async () => {
+    const r = await api.get(`/candidates?company_id=${companyId}${search ? `&search=${encodeURIComponent(search)}` : ''}${priority !== 'all' ? `&priority=${priority}` : ''}`);
+    setCandidates(r.data);
+  };
+  useEffect(() => { api.get(`/companies/${companyId}`).then((r) => setCompany(r.data)); }, [companyId]);
+  useEffect(() => { load(); }, [companyId, search, priority]);
+  useEffect(() => {
+    const q = params.get('open');
+    if (q) { setOpenId(q); params.delete('open'); setParams(params); }
+  }, [params]);
+
+  const changeStage = async (id, stage) => {
+    try {
+      await api.patch(`/candidates/${id}`, { stage });
+      toast.success(`Moved to ${STAGE_LABELS[stage]}`);
+      load();
+    } catch (e) { toast.error('Move failed'); }
+  };
+
+  const del = async (id) => {
+    if (!window.confirm('Delete candidate?')) return;
+    try { await api.delete(`/candidates/${id}`); toast.success('Deleted'); load(); } catch (e) { toast.error('Delete failed'); }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={`${company?.name || '…'} · Recruitment`}
+        description="Move candidates through stages, capture activity, draft AI-powered emails with CC to directors and managers."
+        actions={<NewCandidateDialog companyId={companyId} onCreated={load} />}
+      >
+        <div className="flex items-center gap-2 flex-wrap">
+          <Tabs value={view} onValueChange={setView}>
+            <TabsList data-testid="recruitment-view-toggle">
+              <TabsTrigger value="kanban"><LayoutGrid className="h-3.5 w-3.5 mr-1" />Kanban</TabsTrigger>
+              <TabsTrigger value="list"><ListChecks className="h-3.5 w-3.5 mr-1" />List</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Input placeholder="Search candidates…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-56" data-testid="recruitment-search" />
+          <Select value={priority} onValueChange={setPriority}>
+            <SelectTrigger className="h-9 w-40" data-testid="recruitment-priority-filter"><SelectValue placeholder="Priority" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All priorities</SelectItem>
+              {Object.keys(PRIORITY_LABELS).map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABELS[p]}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      </PageHeader>
+
+      <div className="px-4 sm:px-6 lg:px-8 py-6">
+        {candidates.length === 0 ? (
+          <EmptyState icon={Users} title="No candidates yet" description="Add your first candidate. You can move them through the pipeline with drag & drop." action={<NewCandidateDialog companyId={companyId} onCreated={load} />} />
+        ) : view === 'kanban' ? (
+          <KanbanBoard candidates={candidates} onOpen={(id) => setOpenId(id)} onStageChange={changeStage} />
+        ) : (
+          <div className="rounded-xl border bg-card overflow-hidden">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Candidate</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Stage</TableHead>
+                <TableHead>Priority</TableHead>
+                <TableHead>Next</TableHead>
+                <TableHead>Follow-up</TableHead>
+                <TableHead></TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {candidates.map((c) => (
+                  <TableRow key={c.id} className="cursor-pointer" onClick={() => setOpenId(c.id)} data-testid={`candidate-row-${c.id}`}>
+                    <TableCell><p className="font-medium">{c.name}</p><p className="text-xs text-muted-foreground">{c.email}</p></TableCell>
+                    <TableCell>{c.role_applied}</TableCell>
+                    <TableCell><StageBadge stage={c.stage} /></TableCell>
+                    <TableCell><PriorityBadge priority={c.priority} /></TableCell>
+                    <TableCell className="capitalize text-sm">{c.next_action || '—'}</TableCell>
+                    <TableCell>{fmtDate(c.next_followup_date)}</TableCell>
+                    <TableCell><Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); del(c.id); }} data-testid={`candidate-delete-${c.id}`}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
+
+      <CandidateDrawer id={openId} companyId={companyId} open={!!openId} onOpenChange={(o) => !o && setOpenId(null)} onChanged={load} />
+    </>
+  );
+}
