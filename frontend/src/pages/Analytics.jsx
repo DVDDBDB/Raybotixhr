@@ -72,6 +72,10 @@ export default function AnalyticsPage() {
           <StatCard label="Stage changes" value={data.kpis.stage_changes} icon={ClipboardList} />
           <StatCard label="Onboarding steps" value={data.kpis.onboardings} icon={Users} />
           <StatCard label="Payroll runs" value={data.kpis.payroll_runs} icon={Receipt} />
+          <StatCard label="Jobs created" value={data.kpis.jobs_created || 0} icon={Users} />
+          <StatCard label="Jobs approved" value={data.kpis.jobs_approved || 0} icon={ClipboardList} tone="good" />
+          <StatCard label="Jobs closed" value={data.kpis.jobs_closed || 0} icon={Receipt} tone="primary" />
+          <StatCard label="Avg days to close" value={data.kpis.avg_days_to_close != null ? `${data.kpis.avg_days_to_close}d` : '—'} icon={Send} />
         </div>
 
         <div className="grid lg:grid-cols-2 gap-4">
@@ -117,10 +121,10 @@ export default function AnalyticsPage() {
           <div className="rounded-xl border bg-card overflow-hidden mt-2">
             <Table>
               <TableHeader><TableRow>
-                <TableHead>Staff</TableHead><TableHead className="text-right">Calls</TableHead><TableHead className="text-right">Interviews</TableHead><TableHead className="text-right">Emails</TableHead><TableHead className="text-right">Stage changes</TableHead><TableHead className="text-right">Total actions</TableHead>
+                <TableHead>Staff</TableHead><TableHead className="text-right">Calls</TableHead><TableHead className="text-right">Interviews</TableHead><TableHead className="text-right">Emails</TableHead><TableHead className="text-right">Stage changes</TableHead><TableHead className="text-right">Jobs created</TableHead><TableHead className="text-right">Jobs closed</TableHead><TableHead className="text-right">Total actions</TableHead>
               </TableRow></TableHeader>
               <TableBody>
-                {data.per_staff.length === 0 && <TableRow><TableCell colSpan={6} className="text-center py-6 text-muted-foreground">No activity yet in this range.</TableCell></TableRow>}
+                {data.per_staff.length === 0 && <TableRow><TableCell colSpan={8} className="text-center py-6 text-muted-foreground">No activity yet in this range.</TableCell></TableRow>}
                 {data.per_staff.sort((a, b) => b.total - a.total).map((s) => (
                   <TableRow key={s.actor_id} data-testid={`staff-row-${s.actor_id}`}>
                     <TableCell className="font-medium">{s.actor_name}</TableCell>
@@ -128,6 +132,8 @@ export default function AnalyticsPage() {
                     <TableCell className="text-right tabular-nums">{s.interviews}</TableCell>
                     <TableCell className="text-right tabular-nums">{s.emails}</TableCell>
                     <TableCell className="text-right tabular-nums">{s.stage_changes}</TableCell>
+                    <TableCell className="text-right tabular-nums">{s.jobs_created || 0}</TableCell>
+                    <TableCell className="text-right tabular-nums">{s.jobs_closed || 0}</TableCell>
                     <TableCell className="text-right tabular-nums font-medium">{s.total}</TableCell>
                   </TableRow>
                 ))}

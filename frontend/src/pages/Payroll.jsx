@@ -228,24 +228,7 @@ export default function PayrollPage() {
                       </div>
                     </div>
                     <div className="mt-3 rounded-lg border overflow-hidden">
-                      <Table>
-                        <TableHeader><TableRow>
-                          <TableHead>Employee</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">PF</TableHead><TableHead className="text-right">ESI</TableHead><TableHead className="text-right">TDS</TableHead><TableHead className="text-right">Net</TableHead><TableHead></TableHead>
-                        </TableRow></TableHeader>
-                        <TableBody>
-                          {r.entries.map((en) => (
-                            <TableRow key={en.employee_id}>
-                              <TableCell><p className="font-medium">{en.name}</p><p className="text-xs text-muted-foreground">{en.email}</p></TableCell>
-                              <TableCell className="text-right tabular-nums">{fmtINR(en.gross)}</TableCell>
-                              <TableCell className="text-right tabular-nums">{fmtINR(en.pf_employee)}</TableCell>
-                              <TableCell className="text-right tabular-nums">{fmtINR(en.esi_employee)}</TableCell>
-                              <TableCell className="text-right tabular-nums">{fmtINR(en.tds)}</TableCell>
-                              <TableCell className="text-right tabular-nums font-medium">{fmtINR(en.net_pay)}</TableCell>
-                              <TableCell><Button size="sm" variant="ghost" onClick={() => window.open(`/payroll/print/payslip/${r.id}/${en.employee_id}`, '_blank')} data-testid={`print-payslip-${r.id}-${en.employee_id}`}><Printer className="h-3.5 w-3.5" /></Button></TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
+                      <RunEntriesEditor run={r} onSaved={load} />
                     </div>
                   </Card>
                 ))}
@@ -420,6 +403,92 @@ function PayrollEmailDialog({ runId, company, bankMode }) {
         <DialogFooter><Button onClick={send} disabled={sending}>{sending ? 'Sending…' : 'Send'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+
+function EditableAmount({ value, onSave, testId }) {
+  const [v, setV] = useState(value ?? 0);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setV(value ?? 0), [value]);
+  const commit = async () => {
+    if (+v === +value) { setEditing(false); return; }
+    await onSave(+v);
+    setEditing(false);
+  };
+  return editing ? (
+    <div className="flex items-center justify-end gap-1">
+      <Input type="number" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} className="h-7 w-24 text-right tabular-nums text-xs" autoFocus data-testid={testId} />
+    </div>
+  ) : (
+    <button onClick={() => setEditing(true)} className="w-full text-right tabular-nums hover:bg-muted/50 rounded px-1 py-0.5" data-testid={`${testId}-edit`}>{fmtINR(value)}</button>
+  );
+}
+
+function RunEntriesEditor({ run, onSaved }) {
+  const [entries, setEntries] = useState(run.entries || []);
+  const [totals, setTotals] = useState(run.totals || {});
+  useEffect(() => { setEntries(run.entries || []); setTotals(run.totals || {}); }, [run]);
+
+  const patch = async (employee_id, field, value) => {
+    try {
+      const r = await api.patch(`/payroll/runs/${run.id}/entry`, { run_id: run.id, employee_id, field, value });
+      setEntries(r.data.entries); setTotals(r.data.totals);
+      toast.success('Updated & recomputed');
+      onSaved && onSaved();
+    } catch (e) { toast.error('Save failed'); }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between px-3 py-2 bg-muted/40 border-b">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Editable salary segments — click any amount to edit before emailing/printing</p>
+        <p className="text-xs text-muted-foreground">Net pay recomputes automatically</p>
+      </div>
+      <Table>
+        <TableHeader><TableRow>
+          <TableHead>Employee</TableHead>
+          <TableHead className="text-right">Gross</TableHead>
+          <TableHead className="text-right">Overtime</TableHead>
+          <TableHead className="text-right">Extra allow.</TableHead>
+          <TableHead className="text-right">Extra ded.</TableHead>
+          <TableHead className="text-right">PF</TableHead>
+          <TableHead className="text-right">ESI</TableHead>
+          <TableHead className="text-right">TDS</TableHead>
+          <TableHead className="text-right">PT</TableHead>
+          <TableHead className="text-right">Net</TableHead>
+          <TableHead></TableHead>
+        </TableRow></TableHeader>
+        <TableBody>
+          {entries.map((en) => (
+            <TableRow key={en.employee_id}>
+              <TableCell><p className="font-medium">{en.name}</p><p className="text-xs text-muted-foreground">{en.email}</p></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.gross} testId={`edit-gross-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'gross', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.overtime_amount || 0} testId={`edit-ot-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'overtime_amount', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.extra_allowance || 0} testId={`edit-xa-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'extra_allowance', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.extra_deduction || 0} testId={`edit-xd-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'extra_deduction', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.pf_employee} testId={`edit-pf-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'pf_employee', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.esi_employee} testId={`edit-esi-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'esi_employee', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.tds} testId={`edit-tds-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'tds', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.professional_tax} testId={`edit-pt-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'professional_tax', v)} /></TableCell>
+              <TableCell className="text-right tabular-nums font-medium">{fmtINR(en.net_pay)}</TableCell>
+              <TableCell><Button size="sm" variant="ghost" onClick={() => window.open(`/payroll/print/payslip/${run.id}/${en.employee_id}`, '_blank')} data-testid={`print-payslip-${run.id}-${en.employee_id}`}><Printer className="h-3.5 w-3.5" /></Button></TableCell>
+            </TableRow>
+          ))}
+          <TableRow className="bg-muted/40 font-medium">
+            <TableCell>Totals</TableCell>
+            <TableCell className="text-right tabular-nums">{fmtINR(totals.gross)}</TableCell>
+            <TableCell colSpan={3} />
+            <TableCell className="text-right tabular-nums">{fmtINR(totals.pf_employee)}</TableCell>
+            <TableCell className="text-right tabular-nums">{fmtINR(totals.esi_employee)}</TableCell>
+            <TableCell className="text-right tabular-nums">{fmtINR(totals.tds)}</TableCell>
+            <TableCell className="text-right tabular-nums">{fmtINR(totals.professional_tax)}</TableCell>
+            <TableCell className="text-right tabular-nums text-primary">{fmtINR(totals.net_pay)}</TableCell>
+            <TableCell />
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 

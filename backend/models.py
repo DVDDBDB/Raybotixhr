@@ -131,6 +131,8 @@ class CandidateUpdate(BaseModel):
     current_ctc: Optional[float] = None
     experience_years: Optional[float] = None
     job_position_id: Optional[str] = None
+    manual_rating: Optional[float] = None
+    manual_rating_note: Optional[str] = None
 
 
 class TimelineEventCreate(BaseModel):

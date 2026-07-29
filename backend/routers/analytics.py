@@ -53,6 +53,13 @@ async def summary(
     stage_changes = sum(1 for a in activities if a.get("action") == "updated" and (a.get("meta") or {}).get("stage"))
     onboardings = sum(1 for a in activities if a.get("entity_type") == "onboarding")
     payroll_runs = sum(1 for a in activities if a.get("entity_type") == "payroll_run")
+    jobs_created = sum(1 for a in activities if a.get("entity_type") == "job" and a.get("action") == "created")
+    jobs_approved = sum(1 for a in activities if a.get("action") == "job_approved")
+    jobs_closed = sum(1 for a in activities if a.get("action") == "job_closed")
+
+    # Job close times (efficiency proxy)
+    close_days = [(a.get("meta") or {}).get("days_to_close") for a in activities if a.get("action") == "job_closed" and (a.get("meta") or {}).get("days_to_close") is not None]
+    avg_days_to_close = round(sum(close_days) / len(close_days), 2) if close_days else None
 
     # By staff (efficiency)
     per_staff = {}
@@ -60,7 +67,7 @@ async def summary(
         uid = a.get("actor_id")
         if not uid:
             continue
-        per_staff.setdefault(uid, {"actor_id": uid, "actor_name": a.get("actor_name"), "total": 0, "calls": 0, "interviews": 0, "emails": 0, "stage_changes": 0})
+        per_staff.setdefault(uid, {"actor_id": uid, "actor_name": a.get("actor_name"), "total": 0, "calls": 0, "interviews": 0, "emails": 0, "stage_changes": 0, "jobs_created": 0, "jobs_closed": 0})
         per_staff[uid]["total"] += 1
         act = a.get("action")
         if act == "call":
@@ -71,6 +78,10 @@ async def summary(
             per_staff[uid]["emails"] += 1
         elif act == "updated" and (a.get("meta") or {}).get("stage"):
             per_staff[uid]["stage_changes"] += 1
+        elif a.get("entity_type") == "job" and act == "created":
+            per_staff[uid]["jobs_created"] += 1
+        elif act == "job_closed":
+            per_staff[uid]["jobs_closed"] += 1
 
     # By day (line chart)
     per_day = {}
@@ -97,6 +108,10 @@ async def summary(
             "stage_changes": stage_changes,
             "onboardings": onboardings,
             "payroll_runs": payroll_runs,
+            "jobs_created": jobs_created,
+            "jobs_approved": jobs_approved,
+            "jobs_closed": jobs_closed,
+            "avg_days_to_close": avg_days_to_close,
             "total_activities": len(activities),
         },
         "per_staff": list(per_staff.values()),

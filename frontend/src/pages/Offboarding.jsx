@@ -10,16 +10,39 @@ import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { DoorClosed, PlusCircle, ExternalLink, Loader2, Check, FileText } from 'lucide-react';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 
+const OFFBOARDING_REASONS = [
+  'Resignation',
+  'Termination',
+  'End of contract',
+  'Layoff / Redundancy',
+  'Retirement',
+  'Better opportunity',
+  'Relocation',
+  'Personal reasons',
+  'Health reasons',
+  'Higher studies',
+  'Performance issues',
+  'Absconding',
+  'Mutual separation',
+  'Other',
+];
+
 function NewOffboardingDialog({ companyId, onCreated }) {
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ name: '', email: '', role: '', exit_date: '', reason: '' });
+  const [f, setF] = useState({ name: '', email: '', role: '', exit_date: '', reason: '', reason_note: '' });
   const submit = async () => {
     if (!f.name || !f.email || !f.role) return toast.error('Name, email, role required');
-    try { await api.post('/offboardings', { ...f, company_id: companyId }); toast.success('Offboarding initiated'); setOpen(false); onCreated && onCreated(); } catch (e) { toast.error('Failed'); }
+    if (!f.reason) return toast.error('Please pick a reason');
+    try {
+      const finalReason = f.reason === 'Other' && f.reason_note ? f.reason_note : (f.reason_note ? `${f.reason} — ${f.reason_note}` : f.reason);
+      await api.post('/offboardings', { ...f, reason: finalReason, company_id: companyId });
+      toast.success('Offboarding initiated'); setOpen(false); onCreated && onCreated();
+    } catch (e) { toast.error('Failed'); }
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -27,13 +50,20 @@ function NewOffboardingDialog({ companyId, onCreated }) {
       <DialogContent>
         <DialogHeader><DialogTitle>Initiate offboarding</DialogTitle><DialogDescription>Track exit checklist, generate letters and log audit trail.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
-          <div className="space-y-1.5"><Label>Full name</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+          <div className="space-y-1.5"><Label>Full name</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="off-name" /></div>
           <div className="space-y-1.5"><Label>Email</Label><Input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
           <div className="space-y-1.5"><Label>Role</Label><Input value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label>Exit date</Label><Input type="date" value={f.exit_date} onChange={(e) => setF({ ...f, exit_date: e.target.value })} /></div>
-            <div className="space-y-1.5"><Label>Reason</Label><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Resignation, Termination..." /></div>
+            <div className="space-y-1.5">
+              <Label>Reason *</Label>
+              <Select value={f.reason} onValueChange={(v) => setF({ ...f, reason: v })}>
+                <SelectTrigger data-testid="off-reason"><SelectValue placeholder="Pick a reason" /></SelectTrigger>
+                <SelectContent>{OFFBOARDING_REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
           </div>
+          <div className="space-y-1.5"><Label>Additional detail (optional)</Label><Input value={f.reason_note} onChange={(e) => setF({ ...f, reason_note: e.target.value })} placeholder="Any specific note for the reason" data-testid="off-reason-note" /></div>
         </div>
         <DialogFooter><Button onClick={submit}>Initiate</Button></DialogFooter>
       </DialogContent>

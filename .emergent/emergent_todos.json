@@ -1,54 +1,34 @@
 [
   {
-    "content": "Phase 3.1: Storage service + file upload/download endpoints",
+    "content": "Reorder sidebar: Job Requirements before Recruitment",
     "status": "completed"
   },
   {
-    "content": "Phase 3.2: Dynamic SMTP config (DB-stored, admin UI settable)",
+    "content": "Job timestamps: open/close time displayed + used in analytics",
     "status": "completed"
   },
   {
-    "content": "Phase 3.3: Job Positions/Requirements - backend models + endpoints",
+    "content": "Auto-rate candidate on creation when linked to job",
     "status": "completed"
   },
   {
-    "content": "Phase 3.4: Candidate rating (AI + keyword) endpoint",
+    "content": "Manual rating field on candidates + UI in job drawer",
     "status": "completed"
   },
   {
-    "content": "Phase 3.5: Hired candidate auto-removed from followups",
+    "content": "Candidate form: Role = mandatory dropdown of open jobs only",
     "status": "completed"
   },
   {
-    "content": "Phase 3.6: Save AI drafts as templates",
+    "content": "Offboarding reason: dropdown list of predefined reasons",
     "status": "completed"
   },
   {
-    "content": "Phase 3.7: Payroll Excel import + monthly overrides + leaves + emails",
+    "content": "Payroll: inline-editable salary segments before final send",
     "status": "completed"
   },
   {
-    "content": "Phase 3.8: Calendar view for follow-ups",
+    "content": "Analytics: add jobs created/closed per staff metric",
     "status": "completed"
-  },
-  {
-    "content": "Phase 3.9: Frontend - Jobs page + candidate position dropdown",
-    "status": "completed"
-  },
-  {
-    "content": "Phase 3.10: Frontend - Resume upload on candidates/onboarding",
-    "status": "completed"
-  },
-  {
-    "content": "Phase 3.11: Frontend - Payroll enhancements UI (import, overrides, email)",
-    "status": "completed"
-  },
-  {
-    "content": "Phase 3.12: Frontend - Calendar page + SMTP settings UI + Policies/Training UX",
-    "status": "completed"
-  },
-  {
-    "content": "Phase 3: End-to-end testing with testing_agent_v3",
-    "status": "in_progress"
   }
 ]

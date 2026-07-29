@@ -24,8 +24,8 @@ const mainNav = [
 ];
 
 const companyNav = (cid) => [
-  { to: `/companies/${cid}/recruitment`, label: 'Recruitment', icon: Users, testId: 'nav-recruitment' },
   { to: `/companies/${cid}/jobs`, label: 'Job Requirements', icon: Briefcase, testId: 'nav-jobs' },
+  { to: `/companies/${cid}/recruitment`, label: 'Recruitment', icon: Users, testId: 'nav-recruitment' },
   { to: `/companies/${cid}/onboarding`, label: 'Onboarding', icon: ClipboardList, testId: 'nav-onboarding' },
   { to: `/companies/${cid}/policies`, label: 'HR Policies', icon: FileText, testId: 'nav-policies' },
   { to: `/companies/${cid}/training`, label: 'Training', icon: GraduationCap, testId: 'nav-training' },

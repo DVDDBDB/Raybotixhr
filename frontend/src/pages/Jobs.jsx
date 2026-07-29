@@ -16,6 +16,26 @@ import { toast } from 'sonner';
 import { Briefcase, PlusCircle, Sparkles, Send, CheckCircle2, XCircle, RotateCcw, Trash2, Loader2, Star } from 'lucide-react';
 import { fmtDate, fmtINR } from '@/lib/format';
 
+function ManualRatingInput({ candidate, onSaved }) {
+  const [v, setV] = useState(candidate.manual_rating ?? '');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (v === '' || v === null) return;
+    const num = +v;
+    if (isNaN(num) || num < 0 || num > 100) return toast.error('0-100 only');
+    setSaving(true);
+    try { await api.patch(`/candidates/${candidate.id}`, { manual_rating: num }); toast.success('Manual rating saved'); onSaved && onSaved(); }
+    catch (e) { toast.error('Failed'); }
+    finally { setSaving(false); }
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <Input type="number" min="0" max="100" value={v} onChange={(e) => setV(e.target.value)} className="h-8 w-16 text-right tabular-nums" data-testid={`manual-rating-${candidate.id}`} />
+      <Button size="sm" variant="ghost" onClick={save} disabled={saving} data-testid={`manual-rating-save-${candidate.id}`}>Save</Button>
+    </div>
+  );
+}
+
 function StatusBadge({ status }) {
   const map = {
     draft: 'bg-muted text-muted-foreground',
@@ -179,6 +199,13 @@ function JobDrawer({ jobId, open, onOpenChange, onChanged, company }) {
             <div><p className="text-[10px] uppercase text-muted-foreground">CTC</p><p className="font-medium">{job.ctc_min ? fmtINR(job.ctc_min) : '—'} – {job.ctc_max ? fmtINR(job.ctc_max) : '—'}</p></div>
           </Card>
 
+          <Card className="p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+            <div><p className="text-[10px] uppercase text-muted-foreground">Created</p><p className="font-medium">{fmtDate(job.created_at)}</p></div>
+            <div><p className="text-[10px] uppercase text-muted-foreground">Opened</p><p className="font-medium">{job.opened_at ? fmtDate(job.opened_at) : '—'}</p></div>
+            <div><p className="text-[10px] uppercase text-muted-foreground">Closed</p><p className="font-medium">{job.closed_at ? fmtDate(job.closed_at) : '—'}</p></div>
+            <div><p className="text-[10px] uppercase text-muted-foreground">Days to close</p><p className="font-medium">{job.days_to_close !== undefined && job.days_to_close !== null ? `${job.days_to_close} days` : '—'}</p></div>
+          </Card>
+
           <Card className="p-4">
             <p className="text-xs font-semibold uppercase text-muted-foreground mb-2">Description</p>
             <div className="prose prose-sm max-w-none whitespace-pre-wrap text-sm">{job.description || <span className="text-muted-foreground">No description yet. Edit the job to add one (or use AI).</span>}</div>
@@ -191,23 +218,26 @@ function JobDrawer({ jobId, open, onOpenChange, onChanged, company }) {
             </div>
             <div className="rounded-xl border bg-card overflow-hidden">
               <Table>
-                <TableHeader><TableRow><TableHead>Candidate</TableHead><TableHead>Stage</TableHead><TableHead>Priority</TableHead><TableHead>AI Rating</TableHead><TableHead>Keyword</TableHead><TableHead></TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Candidate</TableHead><TableHead>Contact</TableHead><TableHead>Stage</TableHead><TableHead>AI</TableHead><TableHead>Keyword</TableHead><TableHead>Manual (0-100)</TableHead><TableHead></TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {candidates.length === 0 && <TableRow><TableCell colSpan={6} className="text-center py-6 text-muted-foreground">No candidates yet linked to this job.</TableCell></TableRow>}
+                  {candidates.length === 0 && <TableRow><TableCell colSpan={7} className="text-center py-6 text-muted-foreground">No candidates yet linked to this job.</TableCell></TableRow>}
                   {candidates.map((c) => (
                     <TableRow key={c.id} data-testid={`job-cand-row-${c.id}`}>
-                      <TableCell><p className="font-medium">{c.name}</p><p className="text-xs text-muted-foreground">{c.role_applied}</p></TableCell>
+                      <TableCell><p className="font-medium">{c.name}</p><p className="text-xs text-muted-foreground">Exp: {c.experience_years ?? '—'} yrs · CTC: {c.expected_ctc ? fmtINR(c.expected_ctc) : '—'}</p></TableCell>
+                      <TableCell><p className="text-xs">{c.email}</p><p className="text-xs text-muted-foreground">{c.phone || '—'}</p></TableCell>
                       <TableCell><StageBadge stage={c.stage} /></TableCell>
-                      <TableCell><PriorityBadge priority={c.priority} /></TableCell>
                       <TableCell>
                         {c.ai_rating ? (
                           <div className="flex items-center gap-1"><Star className="h-3 w-3 text-primary" /><span className="tabular-nums font-medium">{c.ai_rating}</span></div>
                         ) : (
-                          <span className="text-xs text-muted-foreground">Not rated</span>
+                          <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell><span className="tabular-nums text-sm">{c.keyword_score ?? '—'}</span></TableCell>
-                      <TableCell><Button size="sm" variant="outline" onClick={() => rate(c.id)} disabled={rating[c.id] === 'loading'} data-testid={`rate-cand-${c.id}`}>{rating[c.id] === 'loading' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><Sparkles className="h-3.5 w-3.5 mr-1" />Rate</>}</Button></TableCell>
+                      <TableCell>
+                        <ManualRatingInput candidate={c} onSaved={load} />
+                      </TableCell>
+                      <TableCell><Button size="sm" variant="outline" onClick={() => rate(c.id)} disabled={rating[c.id] === 'loading'} data-testid={`rate-cand-${c.id}`}>{rating[c.id] === 'loading' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><Sparkles className="h-3.5 w-3.5 mr-1" />Re-rate</>}</Button></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -275,6 +305,12 @@ export default function JobsPage() {
                       <span>{j.applicants_count || 0} applicants</span>
                       {j.ctc_min && <span>CTC {fmtINR(j.ctc_min)}–{fmtINR(j.ctc_max)}</span>}
                       {j.skills?.length > 0 && <span className="truncate">Skills: {j.skills.join(', ')}</span>}
+                    </div>
+                    <div className="flex items-center gap-4 mt-2 text-[11px] text-muted-foreground flex-wrap">
+                      <span>Created: {fmtDate(j.created_at)}</span>
+                      {j.opened_at && <span>· Opened: {fmtDate(j.opened_at)}</span>}
+                      {j.closed_at && <span>· Closed: {fmtDate(j.closed_at)}</span>}
+                      {j.days_to_close !== undefined && j.days_to_close !== null && <span className="text-primary font-medium">· Closed in {j.days_to_close} days</span>}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

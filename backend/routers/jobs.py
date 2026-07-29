@@ -90,6 +90,12 @@ async def create_job(payload: JobCreate, current=Depends(get_current_user)):
         "created_by": current["id"], "created_by_name": current["name"],
     }
     await db.jobs.insert_one(prepare_for_mongo(doc))
+    await db.activity.insert_one({
+        "id": str(uuid.uuid4()), "actor_id": current["id"], "actor_name": current["name"],
+        "entity_type": "job", "entity_id": doc["id"], "action": "created",
+        "meta": {"title": payload.title, "positions_count": payload.positions_count},
+        "timestamp": now,
+    })
     return serialize_doc(doc)
 
 
@@ -205,21 +211,63 @@ async def approve_job(jid: str, payload: ApproveRequest, current=Depends(get_cur
         "id": str(uuid.uuid4()), "action": "approved",
         "note": payload.note, "actor_name": current["name"], "timestamp": now,
     }
-    await db.jobs.update_one({"id": jid}, {"$set": {"status": "approved", "approved_at": now, "approved_by": current["id"], "approved_by_name": current["name"], "updated_at": now}, "$push": {"approval_history": entry}})
+    updates = {"status": "approved", "updated_at": now}
+    # opened_at is set only the first time job moves to approved (position becomes "open")
+    if not job.get("opened_at"):
+        updates["opened_at"] = now
+    updates["approved_at"] = now
+    updates["approved_by"] = current["id"]
+    updates["approved_by_name"] = current["name"]
+    await db.jobs.update_one({"id": jid}, {"$set": updates, "$push": {"approval_history": entry}})
+    await db.activity.insert_one({
+        "id": str(uuid.uuid4()), "actor_id": current["id"], "actor_name": current["name"],
+        "entity_type": "job", "entity_id": jid, "action": "job_approved",
+        "meta": {"title": job.get("title")}, "timestamp": now,
+    })
     return {"ok": True}
 
 
 @router.post("/{jid}/close")
 async def close_job(jid: str, current=Depends(get_current_user)):
+    job = await db.jobs.find_one({"id": jid})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
     now = datetime.utcnow().isoformat()
-    await db.jobs.update_one({"id": jid}, {"$set": {"status": "closed", "closed_at": now, "updated_at": now}})
-    return {"ok": True}
+    # Compute days_to_close if opened_at present
+    days_to_close = None
+    if job.get("opened_at"):
+        try:
+            opened = datetime.fromisoformat(job["opened_at"])
+            days_to_close = round((datetime.utcnow() - opened).total_seconds() / 86400.0, 2)
+        except Exception:
+            pass
+    updates = {"status": "closed", "closed_at": now, "updated_at": now}
+    if days_to_close is not None:
+        updates["days_to_close"] = days_to_close
+    await db.jobs.update_one({"id": jid}, {"$set": updates})
+    await db.activity.insert_one({
+        "id": str(uuid.uuid4()), "actor_id": current["id"], "actor_name": current["name"],
+        "entity_type": "job", "entity_id": jid, "action": "job_closed",
+        "meta": {"title": job.get("title"), "days_to_close": days_to_close}, "timestamp": now,
+    })
+    return {"ok": True, "days_to_close": days_to_close}
 
 
 @router.post("/{jid}/reopen")
 async def reopen_job(jid: str, current=Depends(get_current_user)):
+    job = await db.jobs.find_one({"id": jid})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
     now = datetime.utcnow().isoformat()
-    await db.jobs.update_one({"id": jid}, {"$set": {"status": "approved", "updated_at": now}, "$unset": {"closed_at": ""}})
+    updates = {"status": "approved", "updated_at": now}
+    # reset opened_at to now (new open window)
+    updates["opened_at"] = now
+    await db.jobs.update_one({"id": jid}, {"$set": updates, "$unset": {"closed_at": ""}})
+    await db.activity.insert_one({
+        "id": str(uuid.uuid4()), "actor_id": current["id"], "actor_name": current["name"],
+        "entity_type": "job", "entity_id": jid, "action": "job_reopened",
+        "meta": {"title": job.get("title")}, "timestamp": now,
+    })
     return {"ok": True}
 
 

@@ -34,15 +34,15 @@ function NewCandidateDialog({ companyId, onCreated }) {
   };
 
   const submit = async () => {
-    if (!f.name || !f.email || !f.role_applied) return toast.error('Name, email and role are required');
+    if (!f.name || !f.email) return toast.error('Name and email are required');
+    if (!f.job_position_id) return toast.error('Please pick an open job requirement (Role). If none exists, create it first from Job Requirements tab.');
     try {
       const payload = { ...f, company_id: companyId };
-      if (!payload.job_position_id) delete payload.job_position_id;
       if (!payload.expected_ctc) delete payload.expected_ctc; else payload.expected_ctc = +payload.expected_ctc;
       if (!payload.experience_years) delete payload.experience_years; else payload.experience_years = +payload.experience_years;
       if (!payload.next_followup_date) delete payload.next_followup_date;
       await api.post('/candidates', payload);
-      toast.success('Candidate added'); setOpen(false); setF({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '', job_position_id: '', expected_ctc: '', experience_years: '' });
+      toast.success('Candidate added — auto-rating started in background.'); setOpen(false); setF({ name: '', email: '', phone: '', role_applied: '', source: '', stage: 'sourced', priority: 'p2', next_action: 'call', next_followup_date: '', notes: '', job_position_id: '', expected_ctc: '', experience_years: '' });
       onCreated && onCreated();
     } catch (e) { toast.error(e?.response?.data?.detail || 'Failed'); }
   };
@@ -55,17 +55,21 @@ function NewCandidateDialog({ companyId, onCreated }) {
           <div className="space-y-1.5 md:col-span-2"><Label>Full name *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="candidate-name-input" /></div>
           <div className="space-y-1.5"><Label>Email *</Label><Input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} data-testid="candidate-email-input" /></div>
           <div className="space-y-1.5"><Label>Phone</Label><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
-          <div className="space-y-1.5"><Label>Role applied *</Label><Input value={f.role_applied} onChange={(e) => setF({ ...f, role_applied: e.target.value })} data-testid="candidate-role-input" /></div>
           <div className="space-y-1.5 md:col-span-2">
-            <Label>Applying for job requirement (optional)</Label>
-            <Select value={f.job_position_id || 'none'} onValueChange={(v) => pickJob(v === 'none' ? '' : v)}>
-              <SelectTrigger data-testid="candidate-job-select"><SelectValue placeholder="Pick an open job requirement" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">None (open application)</SelectItem>
-                {openJobs.map((j) => <SelectItem key={j.id} value={j.id}>{j.title} · {j.positions_filled || 0}/{j.positions_count} filled</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <p className="text-[11px] text-muted-foreground">Only APPROVED and OPEN job requirements show here. Manage under Job Requirements tab.</p>
+            <Label>Role (open job requirement) *</Label>
+            {openJobs.length === 0 ? (
+              <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                No open job requirements. Please create + approve a Job Requirement first from the <span className="font-medium text-foreground">Job Requirements</span> tab.
+              </div>
+            ) : (
+              <Select value={f.job_position_id || ''} onValueChange={(v) => pickJob(v)}>
+                <SelectTrigger data-testid="candidate-job-select"><SelectValue placeholder="Pick a role from open job requirements" /></SelectTrigger>
+                <SelectContent>
+                  {openJobs.map((j) => <SelectItem key={j.id} value={j.id}>{j.title} · {j.positions_filled || 0}/{j.positions_count} filled{j.department ? ` · ${j.department}` : ''}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+            <p className="text-[11px] text-muted-foreground">Only APPROVED and OPEN job requirements show. AI will auto-rate this candidate against the selected role.</p>
           </div>
           <div className="space-y-1.5"><Label>Expected CTC (₹)</Label><Input type="number" value={f.expected_ctc} onChange={(e) => setF({ ...f, expected_ctc: e.target.value })} /></div>
           <div className="space-y-1.5"><Label>Experience (yrs)</Label><Input type="number" value={f.experience_years} onChange={(e) => setF({ ...f, experience_years: e.target.value })} /></div>
