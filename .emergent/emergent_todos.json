@@ -53,6 +53,10 @@
   },
   {
     "content": "Testing: Run testing_agent_v3 across all new flows",
-    "status": "in_progress"
+    "status": "completed"
+  },
+  {
+    "content": "Bug fix: RBAC on POST /api/candidates (found in testing)",
+    "status": "completed"
   }
 ]

@@ -7,7 +7,7 @@ from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException, Depends, Query, BackgroundTasks
 
-from auth import get_current_user, require_roles
+from auth import get_current_user, require_roles, assert_company_access
 from database import db, serialize_doc, prepare_for_mongo
 from models import CandidateCreate, CandidateUpdate, TimelineEventCreate
 
@@ -145,6 +145,7 @@ async def list_candidates(
 
 @router.post("")
 async def create_candidate(payload: CandidateCreate, background_tasks: BackgroundTasks, current=Depends(get_current_user)):
+    assert_company_access(current, payload.company_id)
     now = datetime.utcnow().isoformat()
     doc = {
         "id": str(uuid.uuid4()),
