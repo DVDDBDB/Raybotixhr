@@ -24,6 +24,7 @@ import JobsPage from '@/pages/Jobs';
 import AnalyticsPage from '@/pages/Analytics';
 import AdminUsersPage from '@/pages/AdminUsers';
 import AdminSettingsPage from '@/pages/AdminSettings';
+import AdminTransfersPage from '@/pages/AdminTransfers';
 import ProfilePage from '@/pages/Profile';
 
 function Shell({ children }) {
@@ -54,6 +55,7 @@ function App() {
           <Route path="/calendar" element={<ProtectedRoute><Shell><CalendarPage /></Shell></ProtectedRoute>} />
           <Route path="/admin/users" element={<ProtectedRoute adminOnly><Shell><AdminUsersPage /></Shell></ProtectedRoute>} />
           <Route path="/admin/settings" element={<ProtectedRoute adminOnly><Shell><AdminSettingsPage /></Shell></ProtectedRoute>} />
+          <Route path="/admin/transfers" element={<ProtectedRoute><Shell><AdminTransfersPage /></Shell></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><Shell><ProfilePage /></Shell></ProtectedRoute>} />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

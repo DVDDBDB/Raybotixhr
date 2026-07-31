@@ -22,6 +22,8 @@ class UserCreate(BaseModel):
     password: str
     role: str = Field(default="staff", description="admin|manager|staff")
     assigned_company_ids: List[str] = []
+    monthly_salary: Optional[float] = 0
+    working_days_per_month: Optional[int] = 26
 
 
 class UserUpdate(BaseModel):
@@ -29,6 +31,8 @@ class UserUpdate(BaseModel):
     role: Optional[str] = None
     active: Optional[bool] = None
     assigned_company_ids: Optional[List[str]] = None
+    monthly_salary: Optional[float] = None
+    working_days_per_month: Optional[int] = None
 
 
 class PasswordChange(BaseModel):
@@ -48,7 +52,22 @@ class UserOut(BaseModel):
     role: str
     active: bool = True
     assigned_company_ids: List[str] = []
+    monthly_salary: Optional[float] = 0
+    working_days_per_month: Optional[int] = 26
     created_at: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Transfer requests (admin-approved company reassignment)
+# ---------------------------------------------------------------------------
+class TransferRequestCreate(BaseModel):
+    company_id: str
+    to_user_id: str
+    reason: Optional[str] = None
+
+
+class TransferRequestDecision(BaseModel):
+    note: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------

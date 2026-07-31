@@ -5,7 +5,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Depends, Query
 
-from auth import get_current_user, require_roles
+from auth import get_current_user, require_roles, assert_company_access
 from database import db, serialize_doc, prepare_for_mongo
 from models import CompanyCreate, CompanyUpdate
 
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/companies", tags=["companies"])
 @router.get("")
 async def list_companies(current=Depends(get_current_user)):
     q = {}
-    if current["role"] not in ("admin", "manager"):
+    if current["role"] != "admin":
         assigned = current.get("assigned_company_ids") or []
         q = {"id": {"$in": assigned}}
     docs = await db.companies.find(q, {"_id": 0}).sort("name", 1).to_list(1000)
@@ -42,6 +42,7 @@ async def create_company(payload: CompanyCreate, current=Depends(require_roles("
 
 @router.get("/{company_id}")
 async def get_company(company_id: str, current=Depends(get_current_user)):
+    assert_company_access(current, company_id)
     c = await db.companies.find_one({"id": company_id}, {"_id": 0})
     if not c:
         raise HTTPException(status_code=404, detail="Company not found")
@@ -50,6 +51,7 @@ async def get_company(company_id: str, current=Depends(get_current_user)):
 
 @router.patch("/{company_id}")
 async def update_company(company_id: str, payload: CompanyUpdate, current=Depends(require_roles("admin", "manager"))):
+    assert_company_access(current, company_id)
     updates = {k: v for k, v in payload.model_dump(mode="json", exclude_none=True).items()}
     if not updates:
         raise HTTPException(status_code=400, detail="No fields to update")

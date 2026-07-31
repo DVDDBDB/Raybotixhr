@@ -6,7 +6,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, EmailStr
 
-from auth import get_current_user, require_roles
+from auth import get_current_user, require_roles, assert_company_access
 from database import db, serialize_doc, prepare_for_mongo
 from ai_service import _one_shot
 from email_service import send_email
@@ -69,6 +69,11 @@ async def list_jobs(company_id: Optional[str] = None, status: Optional[str] = No
         q["company_id"] = company_id
     if status:
         q["status"] = status
+    if current["role"] != "admin":
+        assigned = current.get("assigned_company_ids") or []
+        if company_id and company_id not in assigned:
+            return []
+        q["company_id"] = {"$in": assigned} if not company_id else company_id
     docs = await db.jobs.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
     # Attach applicant counts
     for d in docs:
@@ -79,6 +84,7 @@ async def list_jobs(company_id: Optional[str] = None, status: Optional[str] = No
 
 @router.post("")
 async def create_job(payload: JobCreate, current=Depends(get_current_user)):
+    assert_company_access(current, payload.company_id)
     now = datetime.utcnow().isoformat()
     doc = {
         "id": str(uuid.uuid4()),

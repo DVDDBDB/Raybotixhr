@@ -14,7 +14,7 @@ from database import client, db  # noqa: E402
 from routers import (
     auth_router, companies, candidates, onboarding, policies, training,
     offboarding, payroll, dashboard, analytics, admin, templates, ai,
-    jobs, ai_extra, calendar_router, files,
+    jobs, ai_extra, calendar_router, files, transfers,
 )  # noqa: E402
 from seed import seed  # noqa: E402
 from storage_service import init_storage  # noqa: E402
@@ -57,6 +57,7 @@ api_router.include_router(ai_extra.router)
 api_router.include_router(jobs.router)
 api_router.include_router(calendar_router.router)
 api_router.include_router(files.router)
+api_router.include_router(transfers.router)
 
 app.include_router(api_router)
 

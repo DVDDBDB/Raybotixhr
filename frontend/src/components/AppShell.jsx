@@ -13,7 +13,7 @@ import {
 import {
   LayoutDashboard, Building2, Users, ClipboardList, FileText, GraduationCap, DoorClosed,
   Wallet, BarChart3, Shield, LogOut, ChevronDown, Menu, Bell, User, KeyRound, Search, PlusCircle,
-  Briefcase, CalendarDays,
+  Briefcase, CalendarDays, ArrowRightLeft,
 } from 'lucide-react';
 
 const mainNav = [
@@ -152,8 +152,19 @@ export default function AppShell({ children }) {
           <NavLink to="/admin/users" data-testid="nav-admin-users" className={({ isActive }) => cn('mx-2 px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors', isActive ? 'bg-primary/10 text-primary font-medium' : 'text-foreground/70 hover:bg-accent hover:text-foreground')}>
             <Users className="h-4 w-4" /> Users
           </NavLink>
+          <NavLink to="/admin/transfers" data-testid="nav-admin-transfers" className={({ isActive }) => cn('mx-2 px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors', isActive ? 'bg-primary/10 text-primary font-medium' : 'text-foreground/70 hover:bg-accent hover:text-foreground')}>
+            <ArrowRightLeft className="h-4 w-4" /> Transfer Requests
+          </NavLink>
           <NavLink to="/admin/settings" data-testid="nav-admin-settings" className={({ isActive }) => cn('mx-2 px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors', isActive ? 'bg-primary/10 text-primary font-medium' : 'text-foreground/70 hover:bg-accent hover:text-foreground')}>
             <Shield className="h-4 w-4" /> Settings & Templates
+          </NavLink>
+        </>
+      )}
+      {!isAdmin && (
+        <>
+          <p className="px-4 pt-4 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">My requests</p>
+          <NavLink to="/admin/transfers" data-testid="nav-my-transfers" className={({ isActive }) => cn('mx-2 px-3 py-2 rounded-lg text-sm flex items-center gap-2 transition-colors', isActive ? 'bg-primary/10 text-primary font-medium' : 'text-foreground/70 hover:bg-accent hover:text-foreground')}>
+            <ArrowRightLeft className="h-4 w-4" /> Transfer Requests
           </NavLink>
         </>
       )}

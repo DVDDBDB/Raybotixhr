@@ -1,158 +1,246 @@
-# plan.md — HR Consultancy Management Platform
+# plan.md — HR Consultancy Management Platform (Updated)
 
 ## 1) Objectives
-- Deliver an MVP platform to manage multiple client companies across recruitment → onboarding → training/policies → payroll → offboarding.
-- Prove the failure-prone core integrations early: AI drafting, India payroll calculations, and email sending (SMTP baseline + Gmail/Outlook OAuth readiness).
-- Ship a clean, role-based HR workflow UI with follow-ups, tasks, analytics, and admin controls.
+- Deliver a production-ready platform to manage multiple client companies across **recruitment → onboarding → training/policies → payroll → offboarding**.
+- Provide **reliable email workflows** (draft + edit + send) with company-level CC rules and configurable SMTP.
+- Enforce **secure role-based access control (RBAC)** so staff see only what they’re assigned.
+- Provide actionable **analytics**, including HR efficiency metrics and **recruitment cost analysis**.
+
+**Current status:** Core platform is built and functional on FARM stack (FastAPI + React + MongoDB). Modules delivered: Dashboard, Companies, Recruitment (Kanban), Jobs, Calendar, Onboarding, Policies, Training, Offboarding, Payroll (India PF/ESI/TDS + Excel import + inline edits), File uploads (cloud), SMTP settings, Analytics. 
+
+**New scope to implement:** “Phase 5” enhancements around training-to-new-hires emailing, onboarding list aging, company assignment + admin-approved transfer workflow, stricter RBAC UI behavior, and recruitment cost analytics.
 
 ---
 
-## Phase 1 — Core POC (Isolation) (must pass before app build)
+## Phase 1 — Core POC (Isolation) (COMPLETED)
 
 ### User Stories (POC)
-1. As an HR user, I can generate a recruitment email draft from a stage + candidate context.
-2. As an HR user, I can generate an HR policy draft and then edit it.
-3. As payroll admin, I can compute PF/ESI/TDS for sample employees and verify totals.
-4. As an HR user, I can send a test email via SMTP and see success/failure clearly.
-5. As a developer, I can run one command and see deterministic POC outputs and logs.
+1. Generate recruitment email draft from candidate + stage.
+2. Generate HR policy draft and edit it.
+3. Compute PF/ESI/TDS for sample employees.
+4. Send a test email via SMTP with clear success/failure.
+5. Run a single script to validate POC outputs.
 
-### Implementation Steps
-- Websearch/notes: best practices for (a) Gmail API OAuth installed-app/web-app flow, token refresh, scopes; (b) India PF/ESI rules/caps; (c) TDS slab assumptions + disclaimer.
-- Create `test_core.py` (single script) proving:
-  - Emergent LLM: prompt templates for (i) stage email, (ii) HR policy, (iii) training module.
-  - Payroll engine: salary breakup → PF/ESI eligibility + computation + TDS (simplified slab-based, configurable).
-  - Email: SMTP send (and a stubbed interface for OAuth providers; no UI yet).
-- Define core data contracts (Pydantic models) used later by FastAPI:
-  - Candidate, Company, EmailTemplate, PolicyDoc, TrainingProgram, PayrollEmployee, PayrollRun.
-- “Fix until works”: iterate prompts (structure, tone, placeholders), payroll edge cases, SMTP errors.
+### Implementation Steps (Completed)
+- Implemented LLM drafting for recruitment emails/policies/training.
+- Implemented payroll computation engine and validated sample flows.
+- Implemented SMTP sending and stored send metadata.
 
-### Success Criteria
-- `test_core.py` runs cleanly, prints:
-  - 3 AI outputs with consistent JSON/markdown sections.
-  - Payroll totals matching expected fixtures for at least 5 sample employees.
-  - SMTP email successfully delivered to a test inbox.
-
-### Next Actions
-- Ask user for: SMTP creds for POC (or use local test SMTP), and whether to prioritize Gmail or Outlook OAuth first.
+### Success Criteria (Met)
+- POC outputs and SMTP delivery verified.
 
 ---
 
-## Phase 2 — V1 App Development (MVP, no OAuth/auth yet; core workflows first)
+## Phase 2 — V1 App Development (MVP workflows) (COMPLETED)
 
 ### User Stories (V1)
-1. As an HR user, I can create a company and set default CC recipients.
-2. As an HR user, I can add candidates, move them across stages, and set next follow-up date.
-3. As an HR user, I can generate an email draft from the stage template/AI and send via SMTP.
-4. As an HR user, I can convert a “Hired” candidate into an onboarding record with checklist + timestamps.
-5. As an HR user, I can view a unified dashboard of follow-ups/tasks across all companies.
+1. Create a company and set default CC recipients.
+2. Add candidates, move stages, set follow-ups.
+3. Generate and send email drafts.
+4. Convert “Hired” candidates into onboarding with timestamps + checklists.
+5. View unified dashboard tasks.
 
-### Implementation Steps
+### Implementation Steps (Completed)
 **Backend (FastAPI + MongoDB)**
-- Core modules + routes:
-  - Companies: CRUD, default CC lists, email provider settings placeholders.
-  - Recruitment: candidates CRUD, pipeline stage transitions, follow-up scheduling, activity timeline.
-  - Templates: per-company editable templates per stage; variables registry.
-  - AI service: endpoints wrapping Emergent LLM for draft generation (email/policy/training).
-  - Email service: SMTP send endpoint; store sent message metadata.
-  - Onboarding: employee profile + checklist items + timestamps; docs list.
-  - Files: upload endpoint (object storage adapter + metadata in Mongo).
-  - Dashboard: aggregated tasks (follow-ups due/overdue, next action, priority).
-- Data model conventions:
-  - Multi-tenant by `company_id` on all records; add indexes for (company_id, followup_date, stage).
-  - Append-only activity log entries for candidate/onboarding timeline.
+- Companies CRUD + default CC.
+- Candidates CRUD + stage pipeline + follow-up scheduling + timeline.
+- Templates module.
+- Dashboard aggregated tasks.
 
 **Frontend (React + shadcn/ui + Tailwind)**
-- Pages:
-  - Company Switcher + Company Settings (CC list, templates, policy categories).
-  - Recruitment Pipeline (kanban + table) with quick actions (move stage, set follow-up, draft email).
-  - Candidate Profile (timeline, notes, files, email history, AI draft panel).
-  - Onboarding (checklist + docs + email draft/send).
-  - Dashboard (tasks list, filters, priority).
-- UX essentials:
-  - Fast search + filters (company, stage, due date, owner).
-  - Clear status chips (due today/overdue) and next-action dropdown.
+- Company management + recruitment workflow + onboarding workflow + dashboard.
 
-**Testing (end of phase)**
-- Run `testing_agent_v3` end-to-end:
-  - company → candidate → stage move → AI draft → SMTP send → hire → onboarding checklist → dashboard tasks.
-
-### Success Criteria
-- V1 supports multi-company recruitment + onboarding with AI drafts and SMTP sending.
-- Dashboard reliably shows due/overdue follow-ups.
-- File upload works (upload + view link/preview metadata).
-
-### Next Actions
-- Checkpoint with user to confirm UX and templates before adding auth + OAuth.
+### Success Criteria (Met)
+- End-to-end recruitment → onboarding → dashboard tasks verified.
 
 ---
 
-## Phase 3 — Expand to Policies/Training/Offboarding + Payroll MVP + Analytics
+## Phase 3 — Policies/Training/Offboarding + Payroll + Analytics (COMPLETED)
 
 ### User Stories
-1. As an HR manager, I can maintain per-company HR policies with versions and AI-assisted drafting.
-2. As an HR user, I can create a training program and email it to all or selected staff.
-3. As an HR user, I can manage offboarding with an exit checklist and generated letters.
-4. As payroll admin, I can run monthly payroll for a company and generate printable payslips.
-5. As a manager, I can see analytics for calls/interviews/onboarding by date range.
+1. Maintain per-company HR policies with AI drafting and versioning.
+2. Create training programs and email them.
+3. Manage offboarding with checklist + letters.
+4. Run monthly payroll with India rules; export/print/email bank & company reports.
+5. Analytics for calls/interviews/emails/onboarding/payroll with date filters.
 
-### Implementation Steps
-- Policies:
-  - Policy library by category; AI generate/edit; version history + publish status.
-- Training:
-  - Programs + assignments to employees; bulk email via SMTP; track completion status.
-- Offboarding:
-  - Exit workflow + document templates (experience/relieving/no-dues) + timeline.
-- Payroll (India MVP):
-  - Employee salary structure; PF/ESI eligibility; TDS (configurable); payroll run freeze; payslip PDF/print view.
-  - Bank/payment report export (CSV + printable email view).
-- Analytics:
-  - Event tracking (calls/interviews/emails/onboarding steps); dashboard widgets + date filters.
-- Testing:
-  - `testing_agent_v3`: policies/training/offboarding/payroll run + exports.
+### Implementation Steps (Completed)
+- Policies: create/edit/version history.
+- Training: create/edit + bulk email via SMTP; send history tracked.
+- Offboarding: workflow + templates and timeline.
+- Payroll: employees, Excel import, payroll runs, print views, email reports; inline entry editing.
+- Analytics: activity tracking, per-day and per-staff summaries.
 
-### Success Criteria
-- Payroll run produces consistent totals and export artifacts.
-- Training and policy emails can be sent in bulk without UI freezes/errors.
-- Analytics filters match stored activity events.
+### Success Criteria (Met)
+- Payroll and training email flows work; analytics filters available.
 
 ---
 
-## Phase 4 — Authentication + Role-Based Access + Gmail/Outlook OAuth Email Sending
+## Phase 4 — Authentication + Role-Based Access + SMTP Settings + Cloud Uploads (COMPLETED)
 
 ### User Stories
-1. As an admin, I can create users, assign roles, revoke access, and reset passwords.
-2. As HR staff, I only see data for companies I’m assigned to.
-3. As a user, I can connect Gmail or Outlook and send emails from my account.
-4. As a manager, I can enforce CC rules per company (directors/managers always CC).
-5. As admin, I can delete companies/candidates and optionally reset timelines with audit logging.
+1. Admin can create users, assign roles, revoke/reset access.
+2. HR staff see data for companies they’re assigned.
+3. Upload resumes/offer letters to cloud storage.
+4. Configure SMTP credentials in admin settings for real emailing.
 
-### Implementation Steps
-- Auth:
-  - JWT login, bcrypt passwords; RBAC middleware; per-company assignments.
-- OAuth email providers:
-  - Gmail API + Microsoft Graph: connect, store encrypted tokens, refresh flow, per-user provider selection.
-  - Unified email interface: draft → send via SMTP or OAuth provider; store message + thread id.
-- Admin:
-  - Admin console for user + company lifecycle; soft delete + audit trail.
-- Testing:
-  - `testing_agent_v3`: auth flows, permissions, OAuth connect (where feasible), fallback to SMTP.
+### Implementation Steps (Completed)
+- JWT login + ProtectedRoute.
+- Admin user management UI.
+- Company list already filters for staff by `assigned_company_ids`.
+- Object storage integration and file uploads.
+- SMTP settings UI and dispatch.
 
-### Success Criteria
-- RBAC prevents unauthorized access (verified via tests).
-- OAuth email sending works end-to-end in at least one provider (Gmail or Outlook) with token refresh.
-- SMTP fallback remains functional.
+### Success Criteria (Met)
+- RBAC enforced in core endpoints (companies/candidates/onboarding/dashboard).
+
+---
+
+## Phase 5 — Enhancements: Training to New Hires, Onboarding Aging, Company Assignment Transfers, RBAC UI Hardening, Recruitment Cost Analytics (PLANNED)
+
+### 5.1 User Stories
+1. As an HR staff member, I can **manually pick newly onboarded candidates** and send them a training email.
+2. As HR staff, I see newly onboarded employees in a **Recent (30 days)** list, then they automatically move into **Active Employees**.
+3. As Admin, I can **assign a company to a team member**; staff can request reassignment to another staff member, and Admin can approve/reject.
+4. As staff, I can only view **assigned company details**; Admin can view everything; UI navigation should reflect restrictions.
+5. As Admin/Manager, I can view **recruitment cost analysis** by company/user/date range based on time spent and hiring outcomes.
+
+---
+
+### 5.2 Backend Implementation Steps
+
+#### A) User model extensions (cost analytics inputs)
+- Extend `UserCreate/UserUpdate/UserOut` with:
+  - `monthly_salary: float` (admin-managed)
+  - `working_days_per_month: int` (default e.g., 26)
+- Store in `users` collection; expose via admin endpoints.
+
+#### B) Company assignment + transfer approval workflow
+- Create new collection: `transfer_requests`:
+  - `id`, `company_id`, `from_user_id`, `to_user_id`, `status` (pending|approved|rejected), `reason`, `requested_at`, `reviewed_at`, `reviewed_by`
+- Add router: `/transfer-requests`
+  - `POST /transfer-requests` (staff creates request for a company they are assigned)
+  - `GET /transfer-requests` (admin sees all; staff sees their own requests)
+  - `POST /transfer-requests/{id}/approve` (admin only) → updates company assignment in users (`assigned_company_ids`) accordingly
+  - `POST /transfer-requests/{id}/reject` (admin only)
+- Ensure all company-scoped endpoints enforce access:
+  - For `staff/manager`: `company_id` must be in `assigned_company_ids` (or admin bypass)
+  - Apply consistently to: companies detail, candidates, jobs, onboarding, training, policies, payroll, offboarding, files
+  - (Note: some routers already filter for staff; Phase 5 will harden and standardize this across all routers.)
+
+#### C) Onboarding aging: Recent vs Active Employees
+- Add fields to onboarding docs (if not present):
+  - `onboarded_at` (when onboarding becomes completed OR when joining date is set—define consistent rule)
+  - `employee_status` (recent|active) OR compute dynamically via date filters
+- Modify onboarding list endpoint:
+  - `GET /onboardings?company_id=...&view=recent|active|all`
+  - `recent`: onboarded/completed within last 30 days
+  - `active`: older than 30 days
+- Add a lightweight scheduled behavior:
+  - Prefer **dynamic query** (no cron needed): recent/active derived by `onboarded_at` and current date.
+
+#### D) Training: manually pick “new hires” recipients
+- Add endpoint to fetch eligible onboarding emails:
+  - `GET /onboardings/recent-recipients?company_id=...` → returns list of onboarded candidates in recent window
+- Update training send endpoint to accept explicit recipient list (already supported via `recipients[]`), and frontend will use the new recipients endpoint.
+
+#### E) Recruitment cost analytics
+- Add endpoint: `GET /analytics/recruitment-cost`
+  - Filters: `scope|start|end`, `company_id`, `user_id`
+  - Inputs:
+    - hires count: candidates moved to `stage=hired` within range (or onboardings created in range)
+    - time spent: from activity logs (calls/interviews/emails/stage changes) + optional “time tracking” events
+  - Output:
+    - total_cost, cost_per_hire, hires_count
+    - breakdown per staff, per company, per day/week
+- Formula (as confirmed):
+  - `daily_cost = monthly_salary / working_days_per_month`
+  - `cost = daily_cost * days_spent`
+  - `total_recruitment_cost = Σ cost` and derive `cost_per_hire = total_recruitment_cost / hires_count`
+- Define “days_spent” approach:
+  - MVP: convert activity counts into time via configurable weights (e.g., call=10m, interview=45m, email=8m) and then translate minutes→days
+  - Optional upgrade: allow manual time entry per job/candidate
+
+---
+
+### 5.3 Frontend Implementation Steps
+
+#### A) Training module: manual picker for newly onboarded
+- In `Training.jsx`, replace “New hires (onboarding)” checkbox flow with:
+  - “Pick onboarded recipients” button → opens modal
+  - Shows onboarding recipients (recent 30 days) with search + multi-select
+  - Selected recipients populate `recipients[]` for `/trainings/{id}/send`
+
+#### B) Onboarding page: Recent vs Active tabs
+- In `Onboarding.jsx`, add Tabs:
+  - **Recent (30 days)** (default)
+  - **Active Employees**
+- Tab switches call:
+  - `/onboardings?company_id=...&view=recent|active`
+- Ensure record remains in DB and is visible elsewhere (company details/analytics).
+
+#### C) Admin user management enhancements
+- In `AdminUsers.jsx`:
+  - Add fields for `monthly_salary` and `working_days_per_month`
+  - Allow assigning companies for **manager and staff** (per user)
+
+#### D) Transfer approvals UI
+- Add new page: `AdminTransfers.jsx`
+  - List pending transfer requests
+  - Approve/Reject actions
+  - Show history and audit fields
+- Add a staff-side action:
+  - On Companies page or Company Settings: “Request transfer” dialog
+
+#### E) RBAC UI hardening
+- Update `AppShell.jsx` navigation behavior:
+  - Hide admin menu for non-admin (already)
+  - Hide/disable company navigation items if company not assigned (should not appear because company switcher list is filtered, but enforce anyway)
+- Ensure `Companies.jsx` reflects access:
+  - Staff only sees assigned companies (already via backend)
+  - Admin sees all companies
+
+#### F) Recruitment cost analytics UI
+- Extend `Analytics.jsx`:
+  - New section: “Recruitment Cost”
+  - Filters: company, staff, date range
+  - Display: total cost, hires, cost/hire, per-staff table
+
+---
+
+### 5.4 Testing (end of phase)
+- Backend API tests (integration):
+  - Staff cannot access unassigned company endpoints (companies/candidates/jobs/onboarding/training/payroll/files)
+  - Transfer request lifecycle: create → admin approve → assignment updates → access changes
+  - Onboarding view=recent/active correctness
+  - Recruitment cost endpoint returns consistent aggregates
+- Frontend E2E smoke (Playwright / screenshot verification):
+  - Staff account sees only assigned companies in switcher and list
+  - Transfer request submission UI works
+  - Admin approval queue works
+  - Onboarding tabs show correct lists
+  - Training recipient picker works and sends to selected users
+  - Analytics displays recruitment cost section
+
+### 5.5 Success Criteria
+- Training emails can be sent to **manually selected newly onboarded recipients**.
+- Onboarding list defaults to **Recent (30 days)** and older entries move to **Active Employees** view.
+- Admin-managed company assignment and **admin-approved transfers** work with audit trail.
+- Staff cannot view or operate on non-assigned companies; UI reflects restrictions.
+- Recruitment cost analytics produces meaningful totals and breakdowns with filters.
 
 ---
 
 ## 3) Immediate Next Actions
-1. Confirm which OAuth provider to implement first (Gmail vs Outlook) and obtain app registration details later (client id/secret, redirect URIs).
-2. Provide a test SMTP configuration (or approval to use a local/dev SMTP) for Phase 1.
-3. Approve simplified TDS approach for MVP (configurable slabs; final payroll compliance may require CA validation).
+1. Confirm the definition of `onboarded_at`:
+   - Use onboarding `status=completed` timestamp, or joining date, or both (recommended: completed_at).
+2. Confirm time-to-cost conversion weights for recruitment activities (calls/interviews/emails) or approve an MVP default.
+3. Approve whether Managers behave like Admin (see all) or like Staff (assigned only). (Current implementation: managers see all companies; Phase 5 can enforce assigned-only if desired.)
 
 ---
 
 ## 4) Overall Success Criteria (Project)
 - HR can manage multi-company pipelines with follow-ups, AI drafts, and reliable email sending.
-- Hired → onboarding → payroll → offboarding lifecycle is supported with timelines and documents.
-- Admin can manage users/roles/companies safely with audit logs.
-- Analytics provides actionable productivity metrics with date-range filters.
+- Hired → onboarding → training/policies → payroll → offboarding lifecycle is supported with timestamps and documents.
+- Admin can manage users/roles/companies safely, including assignments and transfers.
+- Analytics provides productivity metrics + recruitment cost insights with date-range filters.

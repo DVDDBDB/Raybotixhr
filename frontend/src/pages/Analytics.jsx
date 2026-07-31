@@ -6,24 +6,35 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Phone, Video, Send, ClipboardList, BarChart3, Receipt, Users } from 'lucide-react';
+import { Phone, Video, Send, ClipboardList, BarChart3, Receipt, Users, IndianRupee, TrendingUp, Clock } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
+
+const inr = (n) => `\u20B9 ${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export default function AnalyticsPage() {
   const [scope, setScope] = useState('week');
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [companyId, setCompanyId] = useState('all');
+  const [userId, setUserId] = useState('all');
   const [companies, setCompanies] = useState([]);
+  const [users, setUsers] = useState([]);
   const [data, setData] = useState(null);
+  const [cost, setCost] = useState(null);
 
   useEffect(() => { api.get('/companies').then((r) => setCompanies(r.data)); }, []);
   useEffect(() => {
+    api.get('/transfer-requests/teammates').then((r) => setUsers(r.data || [])).catch(() => setUsers([]));
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams({ scope });
     if (companyId !== 'all') params.set('company_id', companyId);
+    if (userId !== 'all') params.set('user_id', userId);
     if (scope === 'custom' && start && end) { params.set('start', start); params.set('end', end); }
     api.get(`/analytics/summary?${params.toString()}`).then((r) => setData(r.data));
-  }, [scope, companyId, start, end]);
+    api.get(`/analytics/recruitment-cost?${params.toString()}`).then((r) => setCost(r.data)).catch(() => setCost(null));
+  }, [scope, companyId, userId, start, end]);
 
   if (!data) return null;
 
@@ -31,7 +42,7 @@ export default function AnalyticsPage() {
     <>
       <PageHeader
         title="Analytics & Efficiency"
-        description="Track calls, interviews, onboardings and payroll runs across your HR team. Filter by date range, company or staff."
+        description="Track calls, interviews, onboardings, payroll runs, and recruitment cost. Filter by date range, company or staff."
         actions={
           <Tabs value={scope} onValueChange={setScope}>
             <TabsList data-testid="analytics-scope">
@@ -57,6 +68,16 @@ export default function AnalyticsPage() {
               <SelectContent>
                 <SelectItem value="all">All companies</SelectItem>
                 {companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Team member</Label>
+            <Select value={userId} onValueChange={setUserId}>
+              <SelectTrigger className="h-9 w-56" data-testid="analytics-user"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All team members</SelectItem>
+                {users.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -140,6 +161,83 @@ export default function AnalyticsPage() {
               </TableBody>
             </Table>
           </div>
+        </div>
+
+        {/* --- Recruitment cost analysis --- */}
+        <div className="space-y-3" data-testid="recruitment-cost-section">
+          <div className="flex items-center gap-2">
+            <IndianRupee className="h-4 w-4 text-primary" />
+            <h3 className="font-display font-semibold">Recruitment cost analysis</h3>
+            <p className="text-xs text-muted-foreground">Cost per hire = (team salary ÷ working days) × time spent on hiring</p>
+          </div>
+          {cost ? (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <StatCard label="Total cost" value={inr(cost.totals?.total_cost)} icon={IndianRupee} tone="primary" testId="stat-total-cost" />
+                <StatCard label="Cost / hire" value={cost.totals?.cost_per_hire != null ? inr(cost.totals.cost_per_hire) : '—'} icon={TrendingUp} tone="good" testId="stat-cost-per-hire" />
+                <StatCard label="Hires in range" value={cost.totals?.hires_count || 0} icon={Users} testId="stat-hires-count" />
+                <StatCard label="Days spent" value={cost.totals?.total_days_spent || 0} icon={Clock} testId="stat-days-spent" hint={`${cost.totals?.activities_count || 0} activities`} />
+              </div>
+
+              <div className="rounded-xl border bg-card overflow-hidden">
+                <div className="px-4 py-3 border-b flex items-center justify-between">
+                  <p className="font-medium">Per team member</p>
+                  <p className="text-[11px] text-muted-foreground">Configure salary + working days in Admin → Users</p>
+                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Team member</TableHead>
+                      <TableHead className="text-right">Monthly salary</TableHead>
+                      <TableHead className="text-right">Working days</TableHead>
+                      <TableHead className="text-right">Activities</TableHead>
+                      <TableHead className="text-right">Days spent</TableHead>
+                      <TableHead className="text-right">Cost</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(cost.per_staff || []).length === 0 && <TableRow><TableCell colSpan={6} className="text-center py-6 text-muted-foreground">No activity yet in this range.</TableCell></TableRow>}
+                    {(cost.per_staff || []).map((s) => (
+                      <TableRow key={s.actor_id} data-testid={`cost-row-${s.actor_id}`}>
+                        <TableCell>
+                          <p className="font-medium">{s.actor_name || '—'}</p>
+                          <p className="text-xs text-muted-foreground">{s.email}</p>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{s.monthly_salary > 0 ? inr(s.monthly_salary) : <span className="text-muted-foreground">not set</span>}</TableCell>
+                        <TableCell className="text-right tabular-nums">{s.working_days_per_month}</TableCell>
+                        <TableCell className="text-right tabular-nums">{s.activities}</TableCell>
+                        <TableCell className="text-right tabular-nums">{s.days_spent}</TableCell>
+                        <TableCell className="text-right tabular-nums font-medium">{inr(s.cost)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {(cost.per_company || []).length > 0 && (
+                <div className="rounded-xl border bg-card overflow-hidden">
+                  <div className="px-4 py-3 border-b">
+                    <p className="font-medium">Hires by company</p>
+                  </div>
+                  <Table>
+                    <TableHeader>
+                      <TableRow><TableHead>Company</TableHead><TableHead className="text-right">Hires in range</TableHead></TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {cost.per_company.map((c) => (
+                        <TableRow key={c.company_id}>
+                          <TableCell>{c.company_name}</TableCell>
+                          <TableCell className="text-right tabular-nums">{c.hires}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Loading recruitment cost…</p>
+          )}
         </div>
       </div>
     </>

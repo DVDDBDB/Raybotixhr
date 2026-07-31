@@ -126,8 +126,11 @@ async def list_candidates(
             {"email": {"$regex": search, "$options": "i"}},
             {"role_applied": {"$regex": search, "$options": "i"}},
         ]
-    if current["role"] == "staff":
-        q["company_id"] = {"$in": current.get("assigned_company_ids") or []}
+    if current["role"] != "admin":
+        assigned = current.get("assigned_company_ids") or []
+        if company_id and company_id not in assigned:
+            return []
+        q["company_id"] = {"$in": assigned} if not company_id else company_id
     docs = await db.candidates.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
     # Attach company name
     company_ids = list({d["company_id"] for d in docs})

@@ -1,34 +1,58 @@
 [
   {
-    "content": "Reorder sidebar: Job Requirements before Recruitment",
+    "content": "Backend: Extend User model (monthly_salary, working_days_per_month) + admin endpoints to update",
     "status": "completed"
   },
   {
-    "content": "Job timestamps: open/close time displayed + used in analytics",
+    "content": "Backend: Create transfer_requests router (create/list/approve/reject)",
     "status": "completed"
   },
   {
-    "content": "Auto-rate candidate on creation when linked to job",
+    "content": "Backend: Enforce RBAC for managers + staff on all company-scoped routers",
     "status": "completed"
   },
   {
-    "content": "Manual rating field on candidates + UI in job drawer",
+    "content": "Backend: Onboarding endpoint supports view=recent|active|all (30-day cutoff)",
     "status": "completed"
   },
   {
-    "content": "Candidate form: Role = mandatory dropdown of open jobs only",
+    "content": "Backend: Training - add endpoint to fetch recent onboardings for recipient picker",
     "status": "completed"
   },
   {
-    "content": "Offboarding reason: dropdown list of predefined reasons",
+    "content": "Backend: Analytics - /recruitment-cost endpoint (cost per hire, total cost, breakdown)",
     "status": "completed"
   },
   {
-    "content": "Payroll: inline-editable salary segments before final send",
+    "content": "Frontend: AdminUsers - salary + working days + company assignment for manager/staff",
     "status": "completed"
   },
   {
-    "content": "Analytics: add jobs created/closed per staff metric",
+    "content": "Frontend: New AdminTransfers page + route + nav",
     "status": "completed"
+  },
+  {
+    "content": "Frontend: Onboarding page - Recent/Active tabs",
+    "status": "completed"
+  },
+  {
+    "content": "Frontend: Training page - candidate picker from onboardings",
+    "status": "completed"
+  },
+  {
+    "content": "Frontend: Companies page - Request Transfer button for staff/manager",
+    "status": "completed"
+  },
+  {
+    "content": "Frontend: Analytics page - Recruitment Cost section",
+    "status": "completed"
+  },
+  {
+    "content": "Frontend: AppShell - hide inaccessible items per role",
+    "status": "completed"
+  },
+  {
+    "content": "Testing: Run testing_agent_v3 across all new flows",
+    "status": "in_progress"
   }
 ]

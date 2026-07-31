@@ -33,6 +33,8 @@ async def create_user(payload: UserCreate, current=Depends(get_admin)):
         "role": payload.role,
         "active": True,
         "assigned_company_ids": payload.assigned_company_ids or [],
+        "monthly_salary": float(payload.monthly_salary or 0),
+        "working_days_per_month": int(payload.working_days_per_month or 26),
         "created_at": now,
     }
     await db.users.insert_one(user)

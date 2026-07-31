@@ -6,12 +6,76 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card } from '@/components/ui/card';
-import { Building2, PlusCircle, ArrowRight, Users, ClipboardList, Trash2 } from 'lucide-react';
+import { Building2, PlusCircle, ArrowRight, Users, ClipboardList, Trash2, ArrowRightLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { useAuth } from '@/lib/auth';
+
+function RequestTransferDialog({ company }) {
+  const [open, setOpen] = useState(false);
+  const [users, setUsers] = useState([]);
+  const [toUserId, setToUserId] = useState('');
+  const [reason, setReason] = useState('');
+  const { user } = useAuth();
+
+  useEffect(() => {
+    if (!open) return;
+    api.get('/transfer-requests/teammates')
+      .then((r) => setUsers(r.data || []))
+      .catch(() => setUsers([]));
+  }, [open]);
+
+  const submit = async () => {
+    if (!toUserId) return toast.error('Choose a team member to transfer to');
+    try {
+      await api.post('/transfer-requests', { company_id: company.id, to_user_id: toUserId, reason });
+      toast.success('Transfer request submitted for admin approval');
+      setOpen(false);
+      setReason(''); setToUserId('');
+    } catch (e) { toast.error(e?.response?.data?.detail || 'Failed'); }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" data-testid={`request-transfer-${company.id}`} title="Request transfer">
+          <ArrowRightLeft className="h-4 w-4 text-muted-foreground" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Request transfer of {company.name}</DialogTitle>
+          <DialogDescription>Admin will review and approve or reject. Once approved, this company will move to the selected team member.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label>Transfer to</Label>
+            <Select value={toUserId} onValueChange={setToUserId}>
+              <SelectTrigger data-testid="transfer-to-user"><SelectValue placeholder="Choose team member" /></SelectTrigger>
+              <SelectContent>
+                {users.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">No teammates available. Ask admin to add users first.</div>}
+                {users.map((u) => (
+                  <SelectItem key={u.id} value={u.id}>{u.name} · {u.email}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Reason (optional)</Label>
+            <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="transfer-reason" placeholder="Context to help the admin decide" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button onClick={submit} data-testid="transfer-submit">Submit request</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState([]);
@@ -20,6 +84,7 @@ export default function CompaniesPage() {
   const [form, setForm] = useState({ name: '', industry: '', address: '', gst: '', pan: '', directors_str: '', default_cc_emails_str: '', notes: '' });
   const navigate = useNavigate();
   const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const load = () => api.get('/companies').then((r) => setCompanies(r.data));
   useEffect(() => { load(); }, []);
@@ -59,6 +124,7 @@ export default function CompaniesPage() {
         title="Client Companies"
         description="All companies where you provide HR consultancy - recruitment, onboarding, policies, training, payroll."
         actions={
+          isAdmin ? (
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button data-testid="companies-add-button"><PlusCircle className="h-4 w-4 mr-2" />Add company</Button>
@@ -92,6 +158,7 @@ export default function CompaniesPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+          ) : null
         }
       />
 
@@ -100,8 +167,8 @@ export default function CompaniesPage() {
           <EmptyState
             icon={Building2}
             title="No client companies yet"
-            description="Add your first client company to start managing candidates, onboarding, policies, training and payroll for them."
-            action={<Button onClick={() => setOpen(true)} data-testid="companies-empty-cta"><PlusCircle className="h-4 w-4 mr-2" />Add company</Button>}
+            description={isAdmin ? "Add your first client company to start managing candidates, onboarding, policies, training and payroll for them." : "You don't have any assigned companies yet. Ask an admin to assign one to you."}
+            action={isAdmin ? <Button onClick={() => setOpen(true)} data-testid="companies-empty-cta"><PlusCircle className="h-4 w-4 mr-2" />Add company</Button> : null}
           />
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -115,7 +182,7 @@ export default function CompaniesPage() {
                       <p className="text-xs text-muted-foreground truncate">{c.industry || 'Client company'}</p>
                     </div>
                   </div>
-                  {user?.role === 'admin' && (
+                  {isAdmin ? (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button variant="ghost" size="icon" data-testid={`company-delete-${c.id}`}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button>
@@ -131,6 +198,8 @@ export default function CompaniesPage() {
                         </AlertDialogFooter>
                       </AlertDialogContent>
                     </AlertDialog>
+                  ) : (
+                    <RequestTransferDialog company={c} />
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-3 mt-4">

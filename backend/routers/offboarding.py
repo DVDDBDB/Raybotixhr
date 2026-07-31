@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
-from auth import get_current_user
+from auth import get_current_user, assert_company_access
 from database import db, serialize_doc, prepare_for_mongo
 from models import OffboardingCreate, OffboardingUpdate, ChecklistToggle
 
@@ -18,12 +18,18 @@ async def list_offboardings(company_id: Optional[str] = None, current=Depends(ge
     q = {}
     if company_id:
         q["company_id"] = company_id
+    if current["role"] != "admin":
+        assigned = current.get("assigned_company_ids") or []
+        if company_id and company_id not in assigned:
+            return []
+        q["company_id"] = {"$in": assigned} if not company_id else company_id
     docs = await db.offboardings.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
     return [serialize_doc(d) for d in docs]
 
 
 @router.post("")
 async def create_offboarding(payload: OffboardingCreate, current=Depends(get_current_user)):
+    assert_company_access(current, payload.company_id)
     settings = await db.app_settings.find_one({"key": "default_checklists"})
     labels = settings.get("offboarding", []) if settings else []
     now = datetime.utcnow().isoformat()

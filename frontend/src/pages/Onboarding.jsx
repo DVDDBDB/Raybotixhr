@@ -10,8 +10,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Card } from '@/components/ui/card';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { PlusCircle, ClipboardList, ExternalLink, Check, Clock, Trash2, FileText, Paperclip } from 'lucide-react';
+import { PlusCircle, ClipboardList, ExternalLink, Check, Clock, Trash2, FileText, Paperclip, Users } from 'lucide-react';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import AIEmailPanel from '@/components/AIEmailPanel';
 import FileUploader from '@/components/FileUploader';
@@ -166,23 +168,39 @@ export default function OnboardingPage() {
   const [obs, setObs] = useState([]);
   const [openId, setOpenId] = useState(null);
   const [params, setParams] = useSearchParams();
+  const [view, setView] = useState('recent');
 
-  const load = () => api.get(`/onboardings?company_id=${companyId}`).then((r) => setObs(r.data));
-  useEffect(() => { api.get(`/companies/${companyId}`).then((r) => setCompany(r.data)); load(); }, [companyId]);
+  const load = () => api.get(`/onboardings?company_id=${companyId}&view=${view}`).then((r) => setObs(r.data));
+  useEffect(() => { api.get(`/companies/${companyId}`).then((r) => setCompany(r.data)); }, [companyId]);
+  useEffect(() => { load(); }, [companyId, view]);
   useEffect(() => { const q = params.get('open'); if (q) { setOpenId(q); params.delete('open'); setParams(params); } }, [params]);
 
   const del = async (id) => { if (!window.confirm('Delete onboarding?')) return; await api.delete(`/onboardings/${id}`); toast.success('Deleted'); load(); };
+
+  const emptyDescriptor = {
+    recent: 'Newly onboarded joiners appear here for the first 30 days. Once a candidate reaches the Hired stage, their onboarding record shows here automatically.',
+    active: 'Employees older than 30 days show up here. This is your quiet, long-term roster.',
+    all: 'Once a candidate reaches the Hired stage, their onboarding record appears here automatically.',
+  }[view];
 
   return (
     <>
       <PageHeader
         title={`${company?.name || '…'} · Onboarding`}
-        description="Every step timestamped. Next follow-up dates feed the dashboard's task list."
+        description="Every step timestamped. Recent joiners (last 30 days) move automatically into Active Employees."
         actions={<NewOnboardingDialog companyId={companyId} onCreated={load} />}
-      />
+      >
+        <Tabs value={view} onValueChange={setView}>
+          <TabsList data-testid="onboarding-view-tabs">
+            <TabsTrigger value="recent" data-testid="tab-recent"><Users className="h-3.5 w-3.5 mr-1" />Recent (30 days)</TabsTrigger>
+            <TabsTrigger value="active" data-testid="tab-active"><ClipboardList className="h-3.5 w-3.5 mr-1" />Active employees</TabsTrigger>
+            <TabsTrigger value="all" data-testid="tab-all">All</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </PageHeader>
       <div className="px-4 sm:px-6 lg:px-8 py-6">
         {obs.length === 0 ? (
-          <EmptyState icon={ClipboardList} title="No onboardings yet" description="Once a candidate reaches the Hired stage, their onboarding record appears here automatically." />
+          <EmptyState icon={ClipboardList} title={view === 'active' ? 'No active employees yet' : view === 'recent' ? 'No recent onboardings' : 'No onboardings yet'} description={emptyDescriptor} />
         ) : (
           <div className="rounded-xl border bg-card overflow-hidden">
             <Table>
@@ -193,12 +211,14 @@ export default function OnboardingPage() {
                 <TableHead>Follow-up</TableHead>
                 <TableHead>Progress</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Employment</TableHead>
                 <TableHead></TableHead>
               </TableRow></TableHeader>
               <TableBody>
                 {obs.map((o) => {
                   const done = (o.checklist || []).filter((i) => i.completed).length;
                   const total = (o.checklist || []).length;
+                  const isRecent = o.employee_status === 'recent';
                   return (
                     <TableRow key={o.id} className="cursor-pointer" onClick={() => setOpenId(o.id)} data-testid={`onboarding-row-${o.id}`}>
                       <TableCell><p className="font-medium">{o.name}</p><p className="text-xs text-muted-foreground">{o.email}</p></TableCell>
@@ -207,6 +227,9 @@ export default function OnboardingPage() {
                       <TableCell className={(() => { const t = o.next_followup_date && o.next_followup_date < new Date().toISOString().slice(0,10) ? 'text-[hsl(var(--danger))] font-medium' : ''; return t; })()}>{fmtDate(o.next_followup_date)}</TableCell>
                       <TableCell><span className="tabular-nums text-sm">{done}/{total}</span></TableCell>
                       <TableCell><span className={`text-xs px-2 py-0.5 rounded ${o.status === 'completed' ? 'bg-[hsl(var(--success-soft))] text-[hsl(var(--success))]' : 'bg-muted text-muted-foreground'}`}>{o.status}</span></TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={isRecent ? 'border-primary/40 text-primary' : ''}>{isRecent ? 'Recent' : 'Active'}</Badge>
+                      </TableCell>
                       <TableCell><Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); del(o.id); }} data-testid={`onboarding-delete-${o.id}`}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button></TableCell>
                     </TableRow>
                   );

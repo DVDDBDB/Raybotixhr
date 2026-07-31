@@ -71,3 +71,40 @@ async def get_admin(user: dict = Depends(get_current_user)):
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin only")
     return user
+
+
+def can_access_company(user: dict, company_id: str) -> bool:
+    """Return True if user is admin or has this company in assigned_company_ids."""
+    if not user or not company_id:
+        return False
+    if user.get("role") == "admin":
+        return True
+    assigned = user.get("assigned_company_ids") or []
+    return company_id in assigned
+
+
+def assert_company_access(user: dict, company_id: str) -> None:
+    """Raise 403 if user cannot access the given company."""
+    if not can_access_company(user, company_id):
+        raise HTTPException(status_code=403, detail="You are not assigned to this company")
+
+
+def scope_company_query(user: dict, base: dict | None = None, company_field: str = "company_id") -> dict:
+    """Return a Mongo query dict that limits to companies the user can access.
+
+    Admins get the base query unchanged. Non-admins get an $in filter on
+    assigned_company_ids. If a specific company_id is present in `base`, we
+    still enforce the check by requiring intersection.
+    """
+    q = dict(base or {})
+    if user.get("role") == "admin":
+        return q
+    assigned = user.get("assigned_company_ids") or []
+    if company_field in q:
+        # If explicit company set, ensure it's in assigned; else force empty result
+        if q[company_field] not in assigned:
+            # emit an impossible constraint to yield empty results
+            q[company_field] = "__no_access__"
+        return q
+    q[company_field] = {"$in": assigned}
+    return q

@@ -32,7 +32,7 @@ async def summary(scope: str = Query("week"), current=Depends(get_current_user))
 
     # Candidate filters based on role
     q = {}
-    if current["role"] == "staff":
+    if current["role"] != "admin":
         q["company_id"] = {"$in": current.get("assigned_company_ids") or []}
 
     total_candidates = await db.candidates.count_documents(q)
@@ -117,7 +117,7 @@ async def summary(scope: str = Query("week"), current=Depends(get_current_user))
 async def all_candidates_with_actions(current=Depends(get_current_user)):
     """For main dashboard candidate list with company, follow-up, next action, priority."""
     q = {}
-    if current["role"] == "staff":
+    if current["role"] != "admin":
         q["company_id"] = {"$in": current.get("assigned_company_ids") or []}
     docs = await db.candidates.find(q, {"_id": 0}).sort("updated_at", -1).to_list(500)
     company_ids = list({d["company_id"] for d in docs})

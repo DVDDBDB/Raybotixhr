@@ -1,11 +1,12 @@
 """Training endpoints."""
 from datetime import datetime
 import uuid
-from typing import Optional
+from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException, Depends
+from pydantic import EmailStr
 
-from auth import get_current_user
+from auth import get_current_user, assert_company_access
 from database import db, serialize_doc, prepare_for_mongo
 from models import TrainingCreate, TrainingUpdate, TrainingSendRequest
 from email_service import send_email
@@ -18,12 +19,18 @@ async def list_trainings(company_id: Optional[str] = None, current=Depends(get_c
     q = {}
     if company_id:
         q["company_id"] = company_id
+    if current["role"] != "admin":
+        assigned = current.get("assigned_company_ids") or []
+        if company_id and company_id not in assigned:
+            return []
+        q["company_id"] = {"$in": assigned} if not company_id else company_id
     docs = await db.trainings.find(q, {"_id": 0}).sort("updated_at", -1).to_list(500)
     return [serialize_doc(d) for d in docs]
 
 
 @router.post("")
 async def create_training(payload: TrainingCreate, current=Depends(get_current_user)):
+    assert_company_access(current, payload.company_id)
     now = datetime.utcnow().isoformat()
     doc = {
         "id": str(uuid.uuid4()),

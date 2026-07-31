@@ -7,7 +7,7 @@ from typing import Optional, List
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
 from pydantic import BaseModel, EmailStr
 
-from auth import get_current_user, require_roles
+from auth import get_current_user, require_roles, assert_company_access
 from database import db, serialize_doc, prepare_for_mongo
 from models import PayrollEmployeeCreate, PayrollEmployeeUpdate, PayrollRunRequest
 from payroll_service import compute_employee_payroll
@@ -24,12 +24,18 @@ async def list_employees(company_id: Optional[str] = None, current=Depends(get_c
     q = {}
     if company_id:
         q["company_id"] = company_id
+    if current["role"] != "admin":
+        assigned = current.get("assigned_company_ids") or []
+        if company_id and company_id not in assigned:
+            return []
+        q["company_id"] = {"$in": assigned} if not company_id else company_id
     docs = await db.payroll_employees.find(q, {"_id": 0}).sort("name", 1).to_list(2000)
     return [serialize_doc(d) for d in docs]
 
 
 @router.post("/employees")
 async def create_employee(payload: PayrollEmployeeCreate, current=Depends(get_current_user)):
+    assert_company_access(current, payload.company_id)
     now = datetime.utcnow().isoformat()
     doc = {
         "id": str(uuid.uuid4()),
@@ -72,12 +78,18 @@ async def list_runs(company_id: Optional[str] = None, current=Depends(get_curren
     q = {}
     if company_id:
         q["company_id"] = company_id
+    if current["role"] != "admin":
+        assigned = current.get("assigned_company_ids") or []
+        if company_id and company_id not in assigned:
+            return []
+        q["company_id"] = {"$in": assigned} if not company_id else company_id
     docs = await db.payroll_runs.find(q, {"_id": 0}).sort([("year", -1), ("month", -1)]).to_list(500)
     return [serialize_doc(d) for d in docs]
 
 
 @router.post("/runs")
 async def create_run(payload: PayrollRunRequest, current=Depends(get_current_user)):
+    assert_company_access(current, payload.company_id)
     now = datetime.utcnow().isoformat()
     emps = await db.payroll_employees.find({"company_id": payload.company_id, "active": True}, {"_id": 0}).to_list(2000)
     if not emps:
