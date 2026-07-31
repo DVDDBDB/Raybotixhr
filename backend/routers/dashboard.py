@@ -116,7 +116,7 @@ async def summary(scope: str = Query("week"), current=Depends(get_current_user))
 @router.get("/candidates")
 async def all_candidates_with_actions(current=Depends(get_current_user)):
     """For main dashboard candidate list with company, follow-up, next action, priority."""
-    q = {}
+    q = {"archived": {"$ne": True}}
     if current["role"] != "admin":
         q["company_id"] = {"$in": current.get("assigned_company_ids") or []}
     docs = await db.candidates.find(q, {"_id": 0}).sort("updated_at", -1).to_list(500)

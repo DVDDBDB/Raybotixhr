@@ -251,12 +251,25 @@ async def close_job(jid: str, current=Depends(get_current_user)):
     if days_to_close is not None:
         updates["days_to_close"] = days_to_close
     await db.jobs.update_one({"id": jid}, {"$set": updates})
+    # Auto-archive all candidates linked to this job (keeps them in DB but out of active recruitment)
+    archive_res = await db.candidates.update_many(
+        {"job_position_id": jid, "archived": {"$ne": True}},
+        {"$set": {
+            "archived": True,
+            "archived_at": now,
+            "archived_reason": "job_closed",
+        }},
+    )
     await db.activity.insert_one({
         "id": str(uuid.uuid4()), "actor_id": current["id"], "actor_name": current["name"],
         "entity_type": "job", "entity_id": jid, "action": "job_closed",
-        "meta": {"title": job.get("title"), "days_to_close": days_to_close}, "timestamp": now,
+        "meta": {
+            "title": job.get("title"),
+            "days_to_close": days_to_close,
+            "candidates_archived": archive_res.modified_count if archive_res else 0,
+        }, "timestamp": now,
     })
-    return {"ok": True, "days_to_close": days_to_close}
+    return {"ok": True, "days_to_close": days_to_close, "candidates_archived": archive_res.modified_count if archive_res else 0}
 
 
 @router.post("/{jid}/reopen")
@@ -269,12 +282,20 @@ async def reopen_job(jid: str, current=Depends(get_current_user)):
     # reset opened_at to now (new open window)
     updates["opened_at"] = now
     await db.jobs.update_one({"id": jid}, {"$set": updates, "$unset": {"closed_at": ""}})
+    # Un-archive candidates that were archived when this job was closed
+    unarchive_res = await db.candidates.update_many(
+        {"job_position_id": jid, "archived": True, "archived_reason": "job_closed"},
+        {"$set": {"archived": False, "unarchived_at": now}},
+    )
     await db.activity.insert_one({
         "id": str(uuid.uuid4()), "actor_id": current["id"], "actor_name": current["name"],
         "entity_type": "job", "entity_id": jid, "action": "job_reopened",
-        "meta": {"title": job.get("title")}, "timestamp": now,
+        "meta": {
+            "title": job.get("title"),
+            "candidates_restored": unarchive_res.modified_count if unarchive_res else 0,
+        }, "timestamp": now,
     })
-    return {"ok": True}
+    return {"ok": True, "candidates_restored": unarchive_res.modified_count if unarchive_res else 0}
 
 
 @router.get("/{jid}/candidates")

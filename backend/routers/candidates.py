@@ -109,6 +109,7 @@ async def list_candidates(
     priority: Optional[str] = None,
     assigned_to: Optional[str] = None,
     search: Optional[str] = None,
+    view: str = Query("active", description="active|archived|all"),
     current=Depends(get_current_user),
 ):
     q = {}
@@ -126,6 +127,12 @@ async def list_candidates(
             {"email": {"$regex": search, "$options": "i"}},
             {"role_applied": {"$regex": search, "$options": "i"}},
         ]
+    # Archive filter
+    if view == "active":
+        q["archived"] = {"$ne": True}
+    elif view == "archived":
+        q["archived"] = True
+    # view == "all" -> no filter
     if current["role"] != "admin":
         assigned = current.get("assigned_company_ids") or []
         if company_id and company_id not in assigned:
@@ -237,10 +244,28 @@ async def update_candidate(cid: str, payload: CandidateUpdate, current=Depends(g
                     except Exception:
                         pass
                 await db.jobs.update_one({"id": existing["job_position_id"]}, {"$set": close_updates})
+                # Auto-archive all remaining non-hired candidates linked to this job
+                archive_res = await db.candidates.update_many(
+                    {
+                        "job_position_id": existing["job_position_id"],
+                        "id": {"$ne": cid},
+                        "stage": {"$ne": "hired"},
+                        "archived": {"$ne": True},
+                    },
+                    {"$set": {
+                        "archived": True,
+                        "archived_at": now,
+                        "archived_reason": "job_closed",
+                    }},
+                )
                 await db.activity.insert_one({
                     "id": str(uuid.uuid4()), "actor_id": current["id"], "actor_name": current["name"],
                     "entity_type": "job", "entity_id": existing["job_position_id"], "action": "job_closed",
-                    "meta": {"title": job.get("title"), "auto": True, "reason": "positions_filled", "days_to_close": close_updates.get("days_to_close")},
+                    "meta": {
+                        "title": job.get("title"), "auto": True, "reason": "positions_filled",
+                        "days_to_close": close_updates.get("days_to_close"),
+                        "candidates_archived": archive_res.modified_count if archive_res else 0,
+                    },
                     "timestamp": now,
                 })
 

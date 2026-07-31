@@ -1,62 +1,30 @@
 [
   {
-    "content": "Backend: Extend User model (monthly_salary, working_days_per_month) + admin endpoints to update",
+    "content": "Backend: On job close, set archived=true on all linked candidates; on reopen, unset archived",
     "status": "completed"
   },
   {
-    "content": "Backend: Create transfer_requests router (create/list/approve/reject)",
+    "content": "Backend: Add view=active|archived|all query param to GET /api/candidates (default active)",
     "status": "completed"
   },
   {
-    "content": "Backend: Enforce RBAC for managers + staff on all company-scoped routers",
+    "content": "Backend: Job's own candidate list endpoint (/jobs/{id}/candidates) still returns all (already the case)",
     "status": "completed"
   },
   {
-    "content": "Backend: Onboarding endpoint supports view=recent|active|all (30-day cutoff)",
+    "content": "Frontend: Recruitment page - Active/Archived/All tabs + hide archived by default",
     "status": "completed"
   },
   {
-    "content": "Backend: Training - add endpoint to fetch recent onboardings for recipient picker",
+    "content": "Frontend: Candidate Edit dialog + Archive/Restore in drawer + list",
     "status": "completed"
   },
   {
-    "content": "Backend: Analytics - /recruitment-cost endpoint (cost per hire, total cost, breakdown)",
+    "content": "Frontend: Company Edit dialog + pencil icon on card (admin only)",
     "status": "completed"
   },
   {
-    "content": "Frontend: AdminUsers - salary + working days + company assignment for manager/staff",
-    "status": "completed"
-  },
-  {
-    "content": "Frontend: New AdminTransfers page + route + nav",
-    "status": "completed"
-  },
-  {
-    "content": "Frontend: Onboarding page - Recent/Active tabs",
-    "status": "completed"
-  },
-  {
-    "content": "Frontend: Training page - candidate picker from onboardings",
-    "status": "completed"
-  },
-  {
-    "content": "Frontend: Companies page - Request Transfer button for staff/manager",
-    "status": "completed"
-  },
-  {
-    "content": "Frontend: Analytics page - Recruitment Cost section",
-    "status": "completed"
-  },
-  {
-    "content": "Frontend: AppShell - hide inaccessible items per role",
-    "status": "completed"
-  },
-  {
-    "content": "Testing: Run testing_agent_v3 across all new flows",
-    "status": "completed"
-  },
-  {
-    "content": "Bug fix: RBAC on POST /api/candidates (found in testing)",
+    "content": "Test: Verify archiving flow and edit dialogs work",
     "status": "completed"
   }
 ]
