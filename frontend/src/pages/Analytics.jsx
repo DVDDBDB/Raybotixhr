@@ -146,7 +146,7 @@ export default function AnalyticsPage() {
               </TableRow></TableHeader>
               <TableBody>
                 {data.per_staff.length === 0 && <TableRow><TableCell colSpan={8} className="text-center py-6 text-muted-foreground">No activity yet in this range.</TableCell></TableRow>}
-                {data.per_staff.sort((a, b) => b.total - a.total).map((s) => (
+                {[...data.per_staff].sort((a, b) => b.total - a.total).map((s) => (
                   <TableRow key={s.actor_id} data-testid={`staff-row-${s.actor_id}`}>
                     <TableCell className="font-medium">{s.actor_name}</TableCell>
                     <TableCell className="text-right tabular-nums">{s.calls}</TableCell>
