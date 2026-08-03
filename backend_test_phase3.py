@@ -9,7 +9,7 @@ import json
 import time
 from datetime import datetime, timedelta
 
-BASE_URL = "https://hr-command-71.preview.emergentagent.com/api"
+BASE_URL = "https://raybot-workforce.preview.emergentagent.com/api"
 ADMIN_EMAIL = "admin@hrcompass.io"
 ADMIN_PASSWORD = "Admin@123"
 COMPANY_ID = "4cf33bfa-c97a-4ff3-8e13-0650d601e12c"  # Acme Fintech

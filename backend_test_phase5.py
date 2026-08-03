@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 
 # Public endpoint
-BASE_URL = "https://hr-command-71.preview.emergentagent.com/api"
+BASE_URL = "https://raybot-workforce.preview.emergentagent.com/api"
 
 # Test credentials
 ADMIN_EMAIL = "admin@hrcompass.io"
