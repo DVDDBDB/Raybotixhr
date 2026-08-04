@@ -59,6 +59,8 @@ class BackendTester:
         self.created_payroll_employee_id: Optional[str] = None
         self.created_payroll_run_id: Optional[str] = None
         self.created_user_id: Optional[str] = None
+        self.created_loan_id: Optional[str] = None
+        self.acme_company_id: Optional[str] = None
 
     def log(self, message: str, color: str = Colors.RESET):
         print(f"{color}{message}{Colors.RESET}")
@@ -848,6 +850,292 @@ class BackendTester:
         )[0]
 
     # ========================================================================
+    # LOANS & ADVANCES TESTS
+    # ========================================================================
+    def test_loans_get_acme_company(self):
+        """Get Acme Fintech company ID for loan tests"""
+        success, data = self.test(
+            "Loans: Get Acme Fintech company",
+            "GET",
+            "companies",
+            200
+        )
+        if success and isinstance(data, list):
+            for company in data:
+                if "Acme" in company.get("name", ""):
+                    self.acme_company_id = company["id"]
+                    self.log(f"    Found Acme company: {self.acme_company_id}", Colors.GREEN)
+                    return True
+        # If Acme not found, use created company
+        if self.created_company_id:
+            self.acme_company_id = self.created_company_id
+            self.log(f"    Using created company: {self.acme_company_id}", Colors.YELLOW)
+            return True
+        return False
+
+    def test_loans_create(self):
+        """Test POST /api/loans - create loan with auto-computed schedule"""
+        if not self.acme_company_id or not self.created_payroll_employee_id:
+            self.log("    ⚠️  SKIPPED - No company or employee", Colors.YELLOW)
+            return True
+        
+        success, data = self.test(
+            "Loans: Create loan with auto-computed schedule",
+            "POST",
+            "loans",
+            200,
+            data={
+                "company_id": self.acme_company_id,
+                "employee_id": self.created_payroll_employee_id,
+                "principal": 60000,
+                "tenure_months": 6,
+                "start_month": "2025-08",
+                "notes": "Test loan for employee"
+            },
+            validate_fn=lambda d: (
+                "id" in d and 
+                d.get("principal") == 60000 and 
+                d.get("tenure_months") == 6 and
+                len(d.get("schedule", [])) == 6 and
+                d.get("monthly_emi") == 10000,
+                f"Loan created with ID: {d.get('id')}, EMI: {d.get('monthly_emi')}, Schedule rows: {len(d.get('schedule', []))}"
+            )
+        )
+        if success and "id" in data:
+            self.created_loan_id = data["id"]
+        return success
+
+    def test_loans_list(self):
+        """Test GET /api/loans?company_id=X - list loans with enrichment"""
+        if not self.acme_company_id:
+            self.log("    ⚠️  SKIPPED - No company", Colors.YELLOW)
+            return True
+        
+        return self.test(
+            "Loans: List loans with employee_name and totals",
+            "GET",
+            f"loans?company_id={self.acme_company_id}",
+            200,
+            validate_fn=lambda d: (
+                isinstance(d, list) and 
+                (len(d) == 0 or ("employee_name" in d[0] and "totals" in d[0])),
+                f"Found {len(d)} loans with enrichment"
+            )
+        )[0]
+
+    def test_loans_summary(self):
+        """Test GET /api/loans/summary?company_id=X - summary stats"""
+        if not self.acme_company_id:
+            self.log("    ⚠️  SKIPPED - No company", Colors.YELLOW)
+            return True
+        
+        return self.test(
+            "Loans: Get summary stats",
+            "GET",
+            f"loans/summary?company_id={self.acme_company_id}",
+            200,
+            validate_fn=lambda d: (
+                "active_loans" in d and 
+                "total_principal" in d and 
+                "total_deducted" in d and 
+                "total_remaining" in d and
+                "employees_with_loan" in d,
+                f"Summary: {d.get('active_loans')} active, Principal: {d.get('total_principal')}, Remaining: {d.get('total_remaining')}"
+            )
+        )[0]
+
+    def test_loans_schedule_override(self):
+        """Test POST /api/loans/{id}/schedule-override - override EMI for a month"""
+        if not self.created_loan_id:
+            self.log("    ⚠️  SKIPPED - No loan created", Colors.YELLOW)
+            return True
+        
+        return self.test(
+            "Loans: Override EMI for a specific month",
+            "POST",
+            f"loans/{self.created_loan_id}/schedule-override",
+            200,
+            data={
+                "month": "2025-09",
+                "emi_amount": 5000,
+                "note": "Reduced EMI for this month"
+            },
+            validate_fn=lambda d: (
+                "schedule" in d and 
+                any(r.get("month") == "2025-09" and r.get("emi_amount") == 5000 for r in d.get("schedule", [])),
+                "EMI overridden for 2025-09, schedule rebalanced"
+            )
+        )[0]
+
+    def test_loans_update(self):
+        """Test PATCH /api/loans/{id} - update loan (rebuilds future schedule)"""
+        if not self.created_loan_id:
+            self.log("    ⚠️  SKIPPED - No loan created", Colors.YELLOW)
+            return True
+        
+        return self.test(
+            "Loans: Update loan principal (rebuilds future schedule)",
+            "PATCH",
+            f"loans/{self.created_loan_id}",
+            200,
+            data={
+                "principal": 70000,
+                "notes": "Updated principal amount"
+            },
+            validate_fn=lambda d: (
+                d.get("principal") == 70000 and "schedule" in d,
+                f"Loan updated, new principal: {d.get('principal')}"
+            )
+        )[0]
+
+    def test_payroll_preview_with_loans(self):
+        """Test POST /api/payroll/preview - includes loan_deduction"""
+        if not self.acme_company_id:
+            self.log("    ⚠️  SKIPPED - No company", Colors.YELLOW)
+            return True
+        
+        return self.test(
+            "Payroll: Preview with loan deductions",
+            "POST",
+            "payroll/preview",
+            200,
+            data={
+                "company_id": self.acme_company_id,
+                "month": 8,
+                "year": 2025
+            },
+            validate_fn=lambda d: (
+                "entries" in d and 
+                "totals" in d and 
+                "loan_deduction" in d.get("totals", {}),
+                f"Preview generated with {len(d.get('entries', []))} entries, Total loan deduction: {d.get('totals', {}).get('loan_deduction', 0)}"
+            )
+        )[0]
+
+    def test_payroll_run_with_loans(self):
+        """Test POST /api/payroll/runs - marks loan schedule as deducted"""
+        if not self.acme_company_id:
+            self.log("    ⚠️  SKIPPED - No company", Colors.YELLOW)
+            return True
+        
+        success, data = self.test(
+            "Payroll: Run payroll (marks loan schedule as deducted)",
+            "POST",
+            "payroll/runs",
+            200,
+            data={
+                "company_id": self.acme_company_id,
+                "month": 8,
+                "year": 2025
+            },
+            validate_fn=lambda d: (
+                "id" in d and 
+                "totals" in d and 
+                "loan_deduction" in d.get("totals", {}),
+                f"Payroll run created with loan deductions: {d.get('totals', {}).get('loan_deduction', 0)}"
+            )
+        )
+        if success and "id" in data:
+            # Store this run ID for later tests
+            self.created_payroll_run_id = data["id"]
+        return success
+
+    def test_payroll_edit_loan_deduction(self):
+        """Test PATCH /api/payroll/runs/{rid}/entry - edit loan_deduction"""
+        if not self.created_payroll_run_id or not self.created_payroll_employee_id:
+            self.log("    ⚠️  SKIPPED - No payroll run or employee", Colors.YELLOW)
+            return True
+        
+        return self.test(
+            "Payroll: Edit loan_deduction in run entry",
+            "PATCH",
+            f"payroll/runs/{self.created_payroll_run_id}/entry",
+            200,
+            data={
+                "run_id": self.created_payroll_run_id,
+                "employee_id": self.created_payroll_employee_id,
+                "field": "loan_deduction",
+                "value": 8000
+            },
+            validate_fn=lambda d: (
+                "entries" in d and 
+                any(e.get("employee_id") == self.created_payroll_employee_id and e.get("loan_deduction") == 8000 for e in d.get("entries", [])),
+                "Loan deduction updated in run entry"
+            )
+        )[0]
+
+    def test_loans_delete(self):
+        """Test DELETE /api/loans/{id}"""
+        if not self.created_loan_id:
+            self.log("    ⚠️  SKIPPED - No loan created", Colors.YELLOW)
+            return True
+        
+        return self.test(
+            "Loans: Delete loan",
+            "DELETE",
+            f"loans/{self.created_loan_id}",
+            200,
+            validate_fn=lambda d: (
+                d.get("ok") == True,
+                "Loan deleted successfully"
+            )
+        )[0]
+
+    # ========================================================================
+    # PAYSLIP TEMPLATE TESTS
+    # ========================================================================
+    def test_payslip_template_get(self):
+        """Test GET /api/admin/payslip-template - get template with defaults"""
+        return self.test(
+            "Payslip Template: Get template (any user)",
+            "GET",
+            "admin/payslip-template",
+            200,
+            validate_fn=lambda d: (
+                "accent_color" in d and 
+                "disclaimer" in d and 
+                "signature_label" in d,
+                f"Template retrieved with accent: {d.get('accent_color')}"
+            )
+        )[0]
+
+    def test_payslip_template_save(self):
+        """Test POST /api/admin/payslip-template - save template (admin only)"""
+        return self.test(
+            "Payslip Template: Save template (admin only)",
+            "POST",
+            "admin/payslip-template",
+            200,
+            data={
+                "accent_color": "#e11d48",
+                "disclaimer": "This is a test disclaimer for payslip template",
+                "signature_label": "Test Signatory",
+                "show_ytd": True,
+                "show_employer_contrib": False,
+                "show_bank_details": True,
+                "show_pan": True
+            },
+            validate_fn=lambda d: (
+                d.get("ok") == True or "success" in str(d).lower(),
+                "Payslip template saved successfully"
+            )
+        )[0]
+
+    def test_payslip_template_verify_saved(self):
+        """Test GET /api/admin/payslip-template - verify saved changes"""
+        return self.test(
+            "Payslip Template: Verify saved changes",
+            "GET",
+            "admin/payslip-template",
+            200,
+            validate_fn=lambda d: (
+                d.get("accent_color") == "#e11d48" and 
+                "test disclaimer" in d.get("disclaimer", "").lower(),
+                f"Template changes verified: {d.get('accent_color')}"
+            )
+        )[0]
+
+    # ========================================================================
     # AI ENDPOINTS TESTS
     # ========================================================================
     def test_ai_draft_email(self):
@@ -1243,6 +1531,29 @@ class BackendTester:
         self.test_payroll_employee_payslip()
         self.test_payroll_run_create()
         self.test_payroll_run_get()
+        
+        # Loans & Advances tests
+        self.log("\n" + "─"*80, Colors.BLUE)
+        self.log("LOANS & ADVANCES TESTS", Colors.BLUE)
+        self.log("─"*80, Colors.BLUE)
+        self.test_loans_get_acme_company()
+        self.test_loans_create()
+        self.test_loans_list()
+        self.test_loans_summary()
+        self.test_loans_schedule_override()
+        self.test_loans_update()
+        self.test_payroll_preview_with_loans()
+        self.test_payroll_run_with_loans()
+        self.test_payroll_edit_loan_deduction()
+        self.test_loans_delete()
+        
+        # Payslip Template tests
+        self.log("\n" + "─"*80, Colors.BLUE)
+        self.log("PAYSLIP TEMPLATE TESTS", Colors.BLUE)
+        self.log("─"*80, Colors.BLUE)
+        self.test_payslip_template_get()
+        self.test_payslip_template_save()
+        self.test_payslip_template_verify_saved()
         
         # AI endpoints tests
         self.log("\n" + "─"*80, Colors.BLUE)

@@ -372,6 +372,47 @@ class DraftLetterRequest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Loans & advances
+# ---------------------------------------------------------------------------
+class LoanCreate(BaseModel):
+    company_id: str
+    employee_id: str
+    principal: float
+    tenure_months: int = Field(..., ge=1, le=240)
+    start_month: str = Field(..., description="YYYY-MM (first EMI month)")
+    monthly_emi: Optional[float] = None  # if not provided, principal / tenure_months
+    notes: Optional[str] = None
+
+
+class LoanUpdate(BaseModel):
+    principal: Optional[float] = None
+    tenure_months: Optional[int] = None
+    start_month: Optional[str] = None
+    monthly_emi: Optional[float] = None
+    notes: Optional[str] = None
+    status: Optional[str] = None  # active|closed|paid
+
+
+class LoanEMIOverride(BaseModel):
+    month: str = Field(..., description="YYYY-MM")
+    emi_amount: float
+    note: Optional[str] = None
+
+
+class PayslipTemplate(BaseModel):
+    header_html: Optional[str] = None
+    footer_html: Optional[str] = None
+    show_ytd: Optional[bool] = None
+    show_employer_contrib: Optional[bool] = None
+    show_bank_details: Optional[bool] = None
+    show_pan: Optional[bool] = None
+    disclaimer: Optional[str] = None
+    signature_label: Optional[str] = None
+    company_logo_url: Optional[str] = None
+    accent_color: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
 # Email sending
 # ---------------------------------------------------------------------------
 class SendEmailRequest(BaseModel):

@@ -1,30 +1,34 @@
 [
   {
-    "content": "Backend: On job close, set archived=true on all linked candidates; on reopen, unset archived",
+    "content": "Backend: Loan models + router (/api/loans) with CRUD + monthly EMI override + summary",
     "status": "completed"
   },
   {
-    "content": "Backend: Add view=active|archived|all query param to GET /api/candidates (default active)",
+    "content": "Backend: Integrate loan EMI deduction into payroll preview + run + editable entry",
     "status": "completed"
   },
   {
-    "content": "Backend: Job's own candidate list endpoint (/jobs/{id}/candidates) still returns all (already the case)",
+    "content": "Backend: Editable payslip template stored in app_settings + endpoints",
     "status": "completed"
   },
   {
-    "content": "Frontend: Recruitment page - Active/Archived/All tabs + hide archived by default",
-    "status": "completed"
+    "content": "Frontend: New 'Loans' tab in Payroll page with add/edit/delete/override + summary cards",
+    "status": "in_progress"
   },
   {
-    "content": "Frontend: Candidate Edit dialog + Archive/Restore in drawer + list",
-    "status": "completed"
+    "content": "Frontend: Show loan EMI column in payroll runs editor + allow inline change",
+    "status": "pending"
   },
   {
-    "content": "Frontend: Company Edit dialog + pencil icon on card (admin only)",
-    "status": "completed"
+    "content": "Frontend: Payslip print reads editable template + Download PDF button per employee",
+    "status": "pending"
   },
   {
-    "content": "Test: Verify archiving flow and edit dialogs work",
-    "status": "completed"
+    "content": "Frontend: Admin Settings - editable payslip template section",
+    "status": "pending"
+  },
+  {
+    "content": "Testing: Invoke testing_agent to verify end-to-end loan+payroll+payslip flows",
+    "status": "pending"
   }
 ]

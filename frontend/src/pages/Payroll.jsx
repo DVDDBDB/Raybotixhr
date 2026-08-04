@@ -13,9 +13,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { PlusCircle, Wallet, Play, Printer, Trash2, FileSpreadsheet, Receipt, Upload, Mail, Loader2, Building2, Landmark } from 'lucide-react';
+import { PlusCircle, Wallet, Play, Printer, Trash2, FileSpreadsheet, Receipt, Upload, Mail, Loader2, Building2, Landmark, FileText, Coins } from 'lucide-react';
 import { fmtINR, monthName } from '@/lib/format';
 import { useNavigate } from 'react-router-dom';
+import LoansTab from './PayrollLoans';
 
 function EmployeeDialog({ companyId, employee, onSaved }) {
   const [open, setOpen] = useState(false);
@@ -145,6 +146,7 @@ export default function PayrollPage() {
           <TabsList data-testid="payroll-tabs">
             <TabsTrigger value="employees">Employees</TabsTrigger>
             <TabsTrigger value="monthly">Monthly editor</TabsTrigger>
+            <TabsTrigger value="loans" data-testid="tab-loans"><Coins className="h-3.5 w-3.5 mr-1" />Loans & advances</TabsTrigger>
             <TabsTrigger value="run">Run payroll</TabsTrigger>
             <TabsTrigger value="runs">Runs & reports</TabsTrigger>
           </TabsList>
@@ -184,6 +186,10 @@ export default function PayrollPage() {
 
           <TabsContent value="monthly" className="mt-4">
             <MonthlyEditor companyId={companyId} employees={employees} />
+          </TabsContent>
+
+          <TabsContent value="loans" className="mt-4">
+            <LoansTab companyId={companyId} employees={employees} />
           </TabsContent>
 
           <TabsContent value="run" className="mt-4">
@@ -456,6 +462,7 @@ function RunEntriesEditor({ run, onSaved }) {
           <TableHead className="text-right">ESI</TableHead>
           <TableHead className="text-right">TDS</TableHead>
           <TableHead className="text-right">PT</TableHead>
+          <TableHead className="text-right"><span title="Loan / advance EMI"><Coins className="h-3 w-3 inline mr-0.5" />Loan</span></TableHead>
           <TableHead className="text-right">Net</TableHead>
           <TableHead></TableHead>
         </TableRow></TableHeader>
@@ -471,8 +478,9 @@ function RunEntriesEditor({ run, onSaved }) {
               <TableCell className="text-right"><EditableAmount value={en.esi_employee} testId={`edit-esi-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'esi_employee', v)} /></TableCell>
               <TableCell className="text-right"><EditableAmount value={en.tds} testId={`edit-tds-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'tds', v)} /></TableCell>
               <TableCell className="text-right"><EditableAmount value={en.professional_tax} testId={`edit-pt-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'professional_tax', v)} /></TableCell>
+              <TableCell className="text-right"><EditableAmount value={en.loan_deduction || 0} testId={`edit-loan-${en.employee_id}`} onSave={(v) => patch(en.employee_id, 'loan_deduction', v)} /></TableCell>
               <TableCell className="text-right tabular-nums font-medium">{fmtINR(en.net_pay)}</TableCell>
-              <TableCell><Button size="sm" variant="ghost" onClick={() => window.open(`/payroll/print/payslip/${run.id}/${en.employee_id}`, '_blank')} data-testid={`print-payslip-${run.id}-${en.employee_id}`}><Printer className="h-3.5 w-3.5" /></Button></TableCell>
+              <TableCell><Button size="sm" variant="ghost" onClick={() => window.open(`/payroll/print/payslip/${run.id}/${en.employee_id}`, '_blank')} data-testid={`print-payslip-${run.id}-${en.employee_id}`} title="Download / print payslip"><FileText className="h-3.5 w-3.5" /></Button></TableCell>
             </TableRow>
           ))}
           <TableRow className="bg-muted/40 font-medium">
@@ -483,6 +491,7 @@ function RunEntriesEditor({ run, onSaved }) {
             <TableCell className="text-right tabular-nums">{fmtINR(totals.esi_employee)}</TableCell>
             <TableCell className="text-right tabular-nums">{fmtINR(totals.tds)}</TableCell>
             <TableCell className="text-right tabular-nums">{fmtINR(totals.professional_tax)}</TableCell>
+            <TableCell className="text-right tabular-nums">{fmtINR(totals.loan_deduction || 0)}</TableCell>
             <TableCell className="text-right tabular-nums text-primary">{fmtINR(totals.net_pay)}</TableCell>
             <TableCell />
           </TableRow>

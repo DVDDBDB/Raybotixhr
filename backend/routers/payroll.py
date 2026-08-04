@@ -12,6 +12,7 @@ from database import db, serialize_doc, prepare_for_mongo
 from models import PayrollEmployeeCreate, PayrollEmployeeUpdate, PayrollRunRequest
 from payroll_service import compute_employee_payroll
 from email_service import send_email
+from routers.loans import get_emi_map_for_month, mark_emi_deducted
 
 import openpyxl
 
@@ -100,9 +101,12 @@ async def create_run(payload: PayrollRunRequest, current=Depends(get_current_use
     leaves = await db.payroll_leaves.find({"company_id": payload.company_id, "month": payload.month, "year": payload.year}, {"_id": 0}).to_list(2000)
     ovr_map = {o["employee_id"]: o for o in overrides}
     lv_map = {l["employee_id"]: l for l in leaves}
+    # Loans: {employee_id: {amount, loans: [...]}}
+    loan_map = await get_emi_map_for_month(payload.company_id, payload.month, payload.year)
 
     entries = []
     total_gross = total_net = total_pf = total_esi = total_tds = total_pt = 0.0
+    total_loan = 0.0
     for e in emps:
         b = compute_employee_payroll(e)
         ov = ovr_map.get(e["id"], {})
@@ -113,8 +117,10 @@ async def create_run(payload: PayrollRunRequest, current=Depends(get_current_use
         lop_days = float(lv.get("lop_days", 0) or 0)
         base = (e.get("salary_structure", {}).get("basic", 0) or 0) + (e.get("salary_structure", {}).get("hra", 0) or 0)
         lop_deduction = round((base / 30.0) * lop_days, 2) if lop_days else 0.0
+        loan_info = loan_map.get(e["id"]) or {"amount": 0.0, "loans": []}
+        loan_deduction = float(loan_info.get("amount") or 0)
         adjusted_gross = b["gross"] + overtime + extra_all - lop_deduction
-        adjusted_net = adjusted_gross - (b["deductions"]["total"] + extra_ded)
+        adjusted_net = adjusted_gross - (b["deductions"]["total"] + extra_ded + loan_deduction)
         entries.append({
             "employee_id": e["id"],
             "employee_code": e.get("employee_code"),
@@ -129,6 +135,8 @@ async def create_run(payload: PayrollRunRequest, current=Depends(get_current_use
             "extra_deduction": extra_ded,
             "lop_days": lop_days,
             "lop_deduction": lop_deduction,
+            "loan_deduction": loan_deduction,
+            "loan_refs": loan_info.get("loans") or [],
             "adjusted_gross": round(adjusted_gross, 2),
             "net_pay": round(adjusted_net, 2),
             "pf_employee": b["deductions"]["pf_employee"],
@@ -145,6 +153,7 @@ async def create_run(payload: PayrollRunRequest, current=Depends(get_current_use
         total_esi += b["deductions"]["esi_employee"]
         total_tds += b["deductions"]["tds"]
         total_pt += b["deductions"]["professional_tax"]
+        total_loan += loan_deduction
 
     doc = {
         "id": str(uuid.uuid4()),
@@ -160,12 +169,17 @@ async def create_run(payload: PayrollRunRequest, current=Depends(get_current_use
             "esi_employee": round(total_esi, 2),
             "tds": round(total_tds, 2),
             "professional_tax": round(total_pt, 2),
+            "loan_deduction": round(total_loan, 2),
         },
         "generated_at": now,
         "generated_by": current["id"],
         "generated_by_name": current["name"],
     }
     await db.payroll_runs.insert_one(prepare_for_mongo(doc))
+    # Mark loan EMI rows as deducted (using the actual amounts recorded in this run)
+    emp_loan_map = {e["employee_id"]: {"emi_amount": e.get("loan_deduction") or 0} for e in entries if (e.get("loan_deduction") or 0) > 0}
+    if emp_loan_map:
+        await mark_emi_deducted(payload.company_id, payload.month, payload.year, doc["id"], employee_map=emp_loan_map)
     await db.activity.insert_one({
         "id": str(uuid.uuid4()),
         "actor_id": current["id"], "actor_name": current["name"],
@@ -343,7 +357,7 @@ class PayrollPreviewRequest(BaseModel):
 
 @router.post("/preview")
 async def payroll_preview(payload: PayrollPreviewRequest, current=Depends(get_current_user)):
-    """Compute a preview run (not saved) - applies overrides + leaves."""
+    """Compute a preview run (not saved) - applies overrides + leaves + active loans."""
     emps = await db.payroll_employees.find({"company_id": payload.company_id, "active": True}, {"_id": 0}).to_list(2000)
     if not emps:
         raise HTTPException(status_code=400, detail="No active employees")
@@ -351,9 +365,11 @@ async def payroll_preview(payload: PayrollPreviewRequest, current=Depends(get_cu
     leaves = await db.payroll_leaves.find({"company_id": payload.company_id, "month": payload.month, "year": payload.year}, {"_id": 0}).to_list(2000)
     ovr_map = {o["employee_id"]: o for o in overrides}
     lv_map = {l["employee_id"]: l for l in leaves}
+    loan_map = await get_emi_map_for_month(payload.company_id, payload.month, payload.year)
 
     entries = []
     total_gross = total_net = total_pf = total_esi = total_tds = total_pt = 0.0
+    total_loan = 0.0
     for e in emps:
         b = compute_employee_payroll(e)
         ov = ovr_map.get(e["id"], {})
@@ -362,21 +378,20 @@ async def payroll_preview(payload: PayrollPreviewRequest, current=Depends(get_cu
         extra_all = float(ov.get("extra_allowance", 0) or 0)
         extra_ded = float(ov.get("extra_deduction", 0) or 0)
         lop_days = float(lv.get("lop_days", 0) or 0)
-        # LOP deduction (basic + hra / 30 * lop_days as simple approximation)
         base = (e.get("salary_structure", {}).get("basic", 0) or 0) + (e.get("salary_structure", {}).get("hra", 0) or 0)
         lop_deduction = round((base / 30.0) * lop_days, 2) if lop_days else 0.0
+        loan_info = loan_map.get(e["id"]) or {"amount": 0.0, "loans": []}
+        loan_deduction = float(loan_info.get("amount") or 0)
 
         adjusted_gross = b["gross"] + overtime + extra_all - lop_deduction
-        adjusted_ded = b["deductions"]["total"] + extra_ded + lop_deduction
-        adjusted_net = adjusted_gross - (adjusted_ded - lop_deduction)  # lop already reduced from gross; do not double count
-        # simpler recompute
-        adjusted_net = (b["gross"] + overtime + extra_all - lop_deduction) - (b["deductions"]["total"] + extra_ded)
+        adjusted_net = adjusted_gross - (b["deductions"]["total"] + extra_ded + loan_deduction)
 
         entry = {
             "employee_id": e["id"], "employee_code": e.get("employee_code"), "name": e["name"], "email": e["email"],
             "bank_account": e.get("bank_account"), "bank_ifsc": e.get("bank_ifsc"), "bank_name": e.get("bank_name"),
             "gross": b["gross"], "overtime_amount": overtime, "extra_allowance": extra_all, "extra_deduction": extra_ded,
             "lop_days": lop_days, "lop_deduction": lop_deduction,
+            "loan_deduction": loan_deduction, "loan_refs": loan_info.get("loans") or [],
             "adjusted_gross": round(adjusted_gross, 2),
             "pf_employee": b["deductions"]["pf_employee"], "esi_employee": b["deductions"]["esi_employee"],
             "tds": b["deductions"]["tds"], "professional_tax": b["deductions"]["professional_tax"],
@@ -390,6 +405,7 @@ async def payroll_preview(payload: PayrollPreviewRequest, current=Depends(get_cu
         total_esi += b["deductions"]["esi_employee"]
         total_tds += b["deductions"]["tds"]
         total_pt += b["deductions"]["professional_tax"]
+        total_loan += loan_deduction
 
     return {
         "entries": entries,
@@ -397,6 +413,7 @@ async def payroll_preview(payload: PayrollPreviewRequest, current=Depends(get_cu
             "gross": round(total_gross, 2), "net_pay": round(total_net, 2),
             "pf_employee": round(total_pf, 2), "esi_employee": round(total_esi, 2),
             "tds": round(total_tds, 2), "professional_tax": round(total_pt, 2),
+            "loan_deduction": round(total_loan, 2),
         },
     }
 
@@ -469,7 +486,7 @@ async def edit_run_entry(rid: str, payload: EditRunEntryRequest, current=Depends
             e[payload.field] = payload.value
             # Recompute net if a component changed
             gross = float(e.get("gross") or 0) + float(e.get("overtime_amount") or 0) + float(e.get("extra_allowance") or 0) - float(e.get("lop_deduction") or 0)
-            ded = float(e.get("pf_employee") or 0) + float(e.get("esi_employee") or 0) + float(e.get("tds") or 0) + float(e.get("professional_tax") or 0) + float(e.get("extra_deduction") or 0)
+            ded = float(e.get("pf_employee") or 0) + float(e.get("esi_employee") or 0) + float(e.get("tds") or 0) + float(e.get("professional_tax") or 0) + float(e.get("extra_deduction") or 0) + float(e.get("loan_deduction") or 0)
             if payload.field != "net_pay":
                 e["net_pay"] = round(gross - ded, 2)
             e["adjusted_gross"] = round(gross, 2)
@@ -485,7 +502,20 @@ async def edit_run_entry(rid: str, payload: EditRunEntryRequest, current=Depends
         "esi_employee": round(sum(x.get("esi_employee", 0) for x in entries), 2),
         "tds": round(sum(x.get("tds", 0) for x in entries), 2),
         "professional_tax": round(sum(x.get("professional_tax", 0) for x in entries), 2),
+        "loan_deduction": round(sum(x.get("loan_deduction", 0) for x in entries), 2),
     }
     await db.payroll_runs.update_one({"id": rid}, {"$set": {"entries": entries, "totals": totals, "updated_at": datetime.utcnow().isoformat()}})
+    # If loan_deduction was edited, update the loan schedule accordingly
+    if payload.field == "loan_deduction":
+        for e in entries:
+            if e["employee_id"] == payload.employee_id:
+                new_amt = float(payload.value or 0)
+                mkey = f"{run.get('year'):04d}-{run.get('month'):02d}"
+                for ref in (e.get("loan_refs") or [])[:1]:  # apply to the (first) loan referenced
+                    await db.loans.update_one(
+                        {"id": ref["loan_id"], "schedule.month": mkey},
+                        {"$set": {"schedule.$.emi_amount": new_amt, "schedule.$.deducted": True, "schedule.$.run_id": rid, "schedule.$.deducted_at": datetime.utcnow().isoformat()}},
+                    )
+                break
     d = await db.payroll_runs.find_one({"id": rid}, {"_id": 0})
     return serialize_doc(d)

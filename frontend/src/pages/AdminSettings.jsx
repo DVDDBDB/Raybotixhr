@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { Save, PlusCircle, Trash2, ListChecks } from 'lucide-react';
+import { Save, PlusCircle, Trash2, ListChecks, Receipt } from 'lucide-react';
 
 export default function AdminSettingsPage() {
   const [tab, setTab] = useState('templates');
@@ -55,6 +55,7 @@ export default function AdminSettingsPage() {
           <TabsList data-testid="settings-tabs">
             <TabsTrigger value="templates">Email templates</TabsTrigger>
             <TabsTrigger value="checklists">Default checklists</TabsTrigger>
+            <TabsTrigger value="payslip" data-testid="tab-payslip"><Receipt className="h-3.5 w-3.5 mr-1" />Payslip template</TabsTrigger>
             <TabsTrigger value="smtp">Email delivery</TabsTrigger>
           </TabsList>
 
@@ -145,12 +146,68 @@ export default function AdminSettingsPage() {
             <div className="flex justify-end"><Button onClick={saveChecklists} data-testid="save-checklists"><Save className="h-4 w-4 mr-2" />Save defaults</Button></div>
           </TabsContent>
 
+          <TabsContent value="payslip" className="mt-4">
+            <PayslipTemplateCard />
+          </TabsContent>
+
           <TabsContent value="smtp" className="mt-4">
             <SMTPConfigCard />
           </TabsContent>
         </Tabs>
       </div>
     </>
+  );
+}
+
+function PayslipTemplateCard() {
+  const [f, setF] = useState({
+    header_html: '', footer_html: '',
+    show_ytd: false, show_employer_contrib: true, show_bank_details: true, show_pan: true,
+    disclaimer: '', signature_label: '', company_logo_url: '', accent_color: '#0f766e',
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api.get('/admin/payslip-template').then((r) => setF({ ...f, ...r.data })).catch(() => null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.post('/admin/payslip-template', f);
+      toast.success('Payslip template updated');
+    } catch (e) { toast.error(e?.response?.data?.detail || 'Save failed'); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <Card className="p-5 max-w-3xl space-y-4">
+      <div>
+        <p className="font-display font-semibold">Payslip template</p>
+        <p className="text-sm text-muted-foreground">Applies to every downloaded payslip. Changes take effect immediately - open a payslip to preview.</p>
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-3">
+        <div className="space-y-1"><Label>Accent colour</Label><Input type="color" value={f.accent_color || '#0f766e'} onChange={(e) => setF({ ...f, accent_color: e.target.value })} className="h-10 w-24 p-1" data-testid="tpl-accent" /></div>
+        <div className="space-y-1"><Label>Company logo URL</Label><Input value={f.company_logo_url || ''} onChange={(e) => setF({ ...f, company_logo_url: e.target.value })} placeholder="https://…/logo.png" data-testid="tpl-logo" /></div>
+        <div className="space-y-1"><Label>Signature label</Label><Input value={f.signature_label || ''} onChange={(e) => setF({ ...f, signature_label: e.target.value })} placeholder="Authorised signatory" data-testid="tpl-signature" /></div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex items-center justify-between rounded-lg border p-2"><span className="text-sm">Show PAN</span><Switch checked={!!f.show_pan} onCheckedChange={(v) => setF({ ...f, show_pan: v })} data-testid="tpl-show-pan" /></label>
+          <label className="flex items-center justify-between rounded-lg border p-2"><span className="text-sm">Show bank</span><Switch checked={!!f.show_bank_details} onCheckedChange={(v) => setF({ ...f, show_bank_details: v })} data-testid="tpl-show-bank" /></label>
+          <label className="flex items-center justify-between rounded-lg border p-2"><span className="text-sm">Employer PF/ESI</span><Switch checked={!!f.show_employer_contrib} onCheckedChange={(v) => setF({ ...f, show_employer_contrib: v })} data-testid="tpl-show-empcon" /></label>
+          <label className="flex items-center justify-between rounded-lg border p-2"><span className="text-sm">YTD figures</span><Switch checked={!!f.show_ytd} onCheckedChange={(v) => setF({ ...f, show_ytd: v })} data-testid="tpl-show-ytd" /></label>
+        </div>
+      </div>
+
+      <div className="space-y-1"><Label>Header HTML (optional)</Label><Textarea rows={2} value={f.header_html || ''} onChange={(e) => setF({ ...f, header_html: e.target.value })} placeholder="<h4 style='margin:0'>Confidential - for employee only</h4>" data-testid="tpl-header" /></div>
+      <div className="space-y-1"><Label>Footer HTML (optional)</Label><Textarea rows={2} value={f.footer_html || ''} onChange={(e) => setF({ ...f, footer_html: e.target.value })} placeholder="For queries, contact hr@company.com" data-testid="tpl-footer" /></div>
+      <div className="space-y-1"><Label>Disclaimer</Label><Textarea rows={2} value={f.disclaimer || ''} onChange={(e) => setF({ ...f, disclaimer: e.target.value })} data-testid="tpl-disclaimer" /></div>
+
+      <div className="flex justify-end pt-2 border-t">
+        <Button onClick={save} disabled={saving} data-testid="tpl-save"><Save className="h-4 w-4 mr-2" />{saving ? 'Saving…' : 'Save template'}</Button>
+      </div>
+    </Card>
   );
 }
 

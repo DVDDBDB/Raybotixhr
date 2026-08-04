@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Depends
 
 from auth import hash_password, get_admin, get_current_user
 from database import db, serialize_doc
-from models import UserCreate, UserUpdate, PasswordChange
+from models import UserCreate, UserUpdate, PasswordChange, PayslipTemplate
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -161,3 +161,37 @@ async def test_smtp(payload: SMTPTestRequest, current=Depends(get_admin)):
     from email_service import send_email as _send
     result = await _send([payload.to], "HR Compass SMTP test", "This is a test message from HR Compass. If you received this, your SMTP is working \u2705")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Payslip template (admin editable)
+# ---------------------------------------------------------------------------
+_DEFAULT_PAYSLIP_TEMPLATE = {
+    "header_html": "",
+    "footer_html": "",
+    "show_ytd": False,
+    "show_employer_contrib": True,
+    "show_bank_details": True,
+    "show_pan": True,
+    "disclaimer": "This is a system-generated payslip. TDS is a monthly estimate based on the selected regime and is subject to final year-end computation.",
+    "signature_label": "Authorised signatory",
+    "company_logo_url": "",
+    "accent_color": "#0f766e",
+}
+
+
+@router.get("/payslip-template")
+async def get_payslip_template(current=Depends(get_current_user)):
+    doc = await db.app_settings.find_one({"key": "payslip_template"}, {"_id": 0}) or {}
+    # Merge defaults so newly added fields have a value
+    merged = {**_DEFAULT_PAYSLIP_TEMPLATE, **{k: v for k, v in doc.items() if k not in ("key", "updated_at")}}
+    return merged
+
+
+@router.post("/payslip-template")
+async def save_payslip_template(payload: PayslipTemplate, current=Depends(get_admin)):
+    data = {k: v for k, v in payload.model_dump().items() if v is not None}
+    data["key"] = "payslip_template"
+    data["updated_at"] = datetime.utcnow().isoformat()
+    await db.app_settings.update_one({"key": "payslip_template"}, {"$set": data}, upsert=True)
+    return {"ok": True}
