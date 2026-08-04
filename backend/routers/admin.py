@@ -1,12 +1,17 @@
 """Admin: users CRUD, dangerous actions."""
 from datetime import datetime
+import logging
 import uuid
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Header, Query
+from fastapi.responses import StreamingResponse
+from typing import Optional
 
-from auth import hash_password, get_admin, get_current_user
+from auth import hash_password, get_admin, get_current_user, decode_token
 from database import db, serialize_doc
 from models import UserCreate, UserUpdate, PasswordChange
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -161,3 +166,102 @@ async def test_smtp(payload: SMTPTestRequest, current=Depends(get_admin)):
     from email_service import send_email as _send
     result = await _send([payload.to], "HR Compass SMTP test", "This is a test message from HR Compass. If you received this, your SMTP is working \u2705")
     return result
+
+
+# ---------------------------------------------------------------------------
+# Database backup / export (Super Admin only)
+# ---------------------------------------------------------------------------
+# One-time migration export. Streams a ZIP containing:
+#   - collections/<name>.json  (Canonical Extended JSON per collection)
+#   - manifest.json            (db name, timestamp, per-collection counts)
+#   - README.txt               (restore hint)
+#
+# Isolated in `backup_service` — does NOT touch serialize_doc or normal
+# API responses. Read-only against Mongo.
+
+
+@router.get("/backup/summary")
+async def backup_summary(current=Depends(get_admin)):
+    """Preview counts before downloading. Cheap peek used by the UI."""
+    from backup_service import _get_sync_db, _SKIP_COLLECTIONS
+
+    client, sdb, db_name = _get_sync_db()
+    try:
+        collections = []
+        total = 0
+        for name in sorted(sdb.list_collection_names()):
+            if name in _SKIP_COLLECTIONS:
+                continue
+            count = sdb[name].count_documents({})
+            collections.append({"name": name, "document_count": count})
+            total += count
+        return {
+            "database": db_name,
+            "collections": collections,
+            "total_documents": total,
+        }
+    finally:
+        client.close()
+
+
+@router.get("/backup/download")
+async def backup_download(
+    authorization: Optional[str] = Header(None),
+    auth: Optional[str] = Query(None),
+):
+    """Stream the full database as a ZIP of Extended JSON files.
+
+    Auth: Admin only. Accepts either `Authorization: Bearer <t>` header or
+    `?auth=<token>` query param so a plain browser <a download> works.
+    """
+    from backup_service import build_backup_zipstream, BACKUP_ZIP_NAME
+
+    token = None
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1]
+    elif auth:
+        token = auth
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing auth token")
+
+    payload = decode_token(token)
+    user_id = payload.get("sub")
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+
+    try:
+        zs, manifest = build_backup_zipstream()
+    except Exception as e:
+        logger.exception("Backup build failed")
+        raise HTTPException(status_code=500, detail=f"Backup failed: {e}")
+
+    logger.info(
+        "Database backup requested by %s: %d collections, %d docs",
+        user.get("email"), len(manifest["collections"]), manifest["total_documents"],
+    )
+
+    def _iter():
+        try:
+            for chunk in zs:
+                yield chunk
+        finally:
+            client = getattr(zs, "_backup_mongo_client", None)
+            if client is not None:
+                try:
+                    client.close()
+                except Exception:
+                    pass
+
+    return StreamingResponse(
+        _iter(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{BACKUP_ZIP_NAME}"',
+            "X-Backup-Database": manifest["database"],
+            "X-Backup-Total-Documents": str(manifest["total_documents"]),
+            "X-Backup-Collections": str(len(manifest["collections"])),
+        },
+    )
